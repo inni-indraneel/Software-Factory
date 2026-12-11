@@ -6,6 +6,9 @@ install_agent_hooks = ["opencode"]
 [providers.opencode]
 base = "builtin:opencode"
 ready_delay_ms = 0
+# Factory agents use the factory's own opencode settings (model + unattended permissions),
+# never the user's personal opencode config.
+env = { OPENCODE_CONFIG = "/home/shrirang/work/software-factory/opencode.factory.jsonc" }
 
 [defaults]
 [defaults.rig]
