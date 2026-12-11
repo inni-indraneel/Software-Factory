@@ -65,7 +65,8 @@ def check_review(wd: Path) -> int:
             print(f"- {f}", file=sys.stderr)
         return EXIT_FAIL
     # Approval never overrides a failing gate: re-run the gates on the final code.
-    gates = subprocess.run([sys.executable, str(Path(__file__).with_name("gates.py")), "--workdir", str(wd)],
+    gates = subprocess.run([sys.executable, str(Path(__file__).with_name("gates.py")), "--workdir", str(wd),
+                            "--label", f"review-{n}-verify"],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if gates.returncode != 0:
         print("review check: reviewer approved, but the gates fail on the final code:", file=sys.stderr)

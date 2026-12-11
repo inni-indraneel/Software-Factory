@@ -26,10 +26,12 @@ bin/factory run PATH "request" --no-sling        # intake + workspace + profile,
 bin/factory gates RUN_ID                         # run the gates by hand
 bin/factory run PATH "request"                   # full run through Gas City (needs a model)
 bin/factory report RUN_ID
+bin/factory status RUN_ID
+bin/factory ui                                   # dashboard: http://127.0.0.1:8380
 ```
 
 ## Status
 
-Built: profiler, gates 1-4, review/plan/finalize checks, report, CLI, agents, formulas.
+Built: dashboard (`factory ui`), profiler, gates 1-4, review/plan/finalize checks, report, CLI, agents, formulas.
 Not yet: model configuration, gates 5-6 (app launch, Playwright), parallel backend/frontend,
 Docker staging and approval, VM isolation.

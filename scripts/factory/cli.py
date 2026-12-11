@@ -6,6 +6,7 @@
   factory gates RUN_ID           run the gates by hand (no model needed)
   factory profile PATH           profile any directory (no model needed)
   factory list
+  factory ui [--port 8380]       dashboard of all runs
 
 Intake asks its questions once, then everything after it runs without a human.
 """
@@ -163,7 +164,11 @@ def cmd_run(args) -> int:
               "\n ", " ".join(sling))
         return 0
     subprocess.run(["gc", "rig", "add", str(work), "--name", rig], cwd=CITY, check=True)
-    return subprocess.run(sling, cwd=CITY).returncode
+    rc = subprocess.run(sling, cwd=CITY).returncode
+    if rc == 0:
+        run_cfg["started"] = True
+        save_json(fdir / "run.json", run_cfg)
+    return rc
 
 
 def run_workdir(run_id: str) -> Path:
@@ -174,16 +179,14 @@ def run_workdir(run_id: str) -> Path:
 
 
 def cmd_status(args) -> int:
-    work = run_workdir(args.run_id)
-    fdir = factory_dir(work)
-    run_cfg = load_json(fdir / "run.json", {})
-    latest = load_json(fdir / "gates" / "latest.json")
-    reviews = sorted(fdir.glob("review-*.json"))
-    print(json.dumps({k: run_cfg.get(k) for k in ("run_id", "request_type", "branch", "workdir")}, indent=2))
-    print(f"gate attempts: {len(list((fdir / 'gates').glob('attempt-*.json'))) if (fdir / 'gates').exists() else 0}"
-          f", latest: {'pass' if latest and latest['passed'] else 'fail' if latest else 'not run'}")
-    print(f"reviews: {len(reviews)}")
-    print(f"reports: {fdir / 'reports'}")
+    from status import run_state
+    run_workdir(args.run_id)
+    s = run_state(RUNS / args.run_id)
+    print(f"{s['run_id']}  {s['status'].upper()}  ({s['request_type']}, {s['progress']}% of stages)")
+    print(f"  {s['request'].splitlines()[0] if s['request'] else ''}")
+    for st in s["stages"]:
+        print(f"  {st['state']:8} {st['label']:18} {st['detail']}")
+    print(f"  workdir: {s['workdir']}")
     return 0
 
 
@@ -204,6 +207,8 @@ def main() -> int:
     p = sub.add_parser("profile")
     p.add_argument("path")
     sub.add_parser("list")
+    u = sub.add_parser("ui", help="serve the factory dashboard")
+    u.add_argument("--port", type=int, default=8380)
     args = ap.parse_args()
 
     if args.cmd == "run":
@@ -215,6 +220,8 @@ def main() -> int:
             rc = load_json(d / "work" / ".factory" / "run.json", {})
             print(f"{d.name}  {rc.get('request_type', '?'):12} {rc.get('request', '').strip()[:60]}")
         return 0
+    if args.cmd == "ui":
+        return subprocess.run([sys.executable, str(HERE / "dashboard.py"), "--port", str(args.port)]).returncode
     if args.cmd == "report":
         return subprocess.run([sys.executable, str(HERE / "report.py"), "--workdir", str(run_workdir(args.run_id))]).returncode
     if args.cmd == "gates":

@@ -281,6 +281,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--workdir")
     ap.add_argument("--attempt", type=int)
+    ap.add_argument("--label", help="record as gates/<label>.json instead of a numbered implement attempt")
     args = ap.parse_args()
     try:
         wd = resolve_workdir(args.workdir)
@@ -321,10 +322,13 @@ def main() -> int:
     passed = not any(g["status"] == "fail" for g in gates)
     result = {"attempt": attempt, "passed": passed, "gates": gates, "changed_files": files,
               "test_integrity": integrity}
-    save_json(fdir / "gates" / f"attempt-{attempt}.json", result)
+    name = args.label or f"attempt-{attempt}"
+    if args.label:
+        result["label"] = args.label
+    save_json(fdir / "gates" / f"{name}.json", result)
     save_json(fdir / "gates" / "latest.json", result)
-    report = render(attempt, gates, passed)
-    write_report(wd, f"attempt-{attempt}-gates.md", report)
+    report = render(attempt, gates, passed).replace(f"attempt {attempt}", args.label) if args.label else render(attempt, gates, passed)
+    write_report(wd, f"{name}-gates.md", report)
     print(report)
 
     last = fdir / "last-gate-failure.md"
