@@ -28,6 +28,10 @@ textarea,input[type=text],input:not([type]){width:100%;box-sizing:border-box;bac
 textarea#cfg{font-family:ui-monospace,Menlo,monospace;font-size:12px}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:6px;max-height:320px;overflow:auto;font-size:12px;margin:0}
 code{font-size:12px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:10px;overflow-x:auto}
+.col{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px;min-height:120px}
+.col h3{display:flex;justify-content:space-between}
+.ticket{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0;overflow-wrap:anywhere}
 @media (max-width:700px){body{flex-direction:column}nav{width:auto;display:flex;flex-wrap:wrap;gap:4px}nav h1{width:100%}nav button{width:auto}main{padding:16px}}
 </style>
 </head>
@@ -35,9 +39,12 @@ code{font-size:12px}
 <nav id="nav"></nav>
 <main id="main"><p>Loading…</p></main>
 <script>
-const TABS = ["Overview", "Runs", "Questions", "Agents", "Workers", "Models", "Config", "Logs"];
+const TABS = ["Overview", "Runs", "Board", "Questions", "Agents", "Workers", "Models", "Config", "Logs"];
 let tab = "Overview";
 let openRun = null;
+let boardRun = null;
+const ASSIGNEE = {intake: "Factory", spec: "Planner", plan: "Planner", implement: "Implementer",
+  test: "Tester", review: "Reviewer", merge_gate: "Implementer", approval: "Human", report: "Factory"};
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
@@ -105,6 +112,40 @@ const views = {
       <tr><th>Status</th><th>Stage</th><th>Request</th><th>Updated</th></tr>
       ${rows || '<tr><td colspan="4">No runs yet.</td></tr>'}
     </table></div>`;
+  },
+
+  async Board() {
+    const runs = await api("/api/runs");
+    if (!runs.length) return `<h2>Board</h2><div class="card">No runs yet. Start one from the Runs tab.</div>`;
+    if (!runs.some((x) => x.run_id === boardRun)) {
+      const live = runs.find((x) => ["running", "queued", "waiting_for_human"].includes(x.status));
+      boardRun = (live || runs[0]).run_id;
+    }
+    const picker = `<select id="board-run">${runs.map((x) =>
+      `<option value="${esc(x.run_id)}" ${x.run_id === boardRun ? "selected" : ""}>${esc(x.run_id)} · ${esc(x.status)} · ${esc(x.request.slice(0, 60))}</option>`).join("")}</select>`;
+    const r = await api(`/api/runs/${encodeURIComponent(boardRun)}`);
+    const done = new Set(r.completed_tasks);
+    const cols = {"To do": [], "In progress": [], "Needs you": [], "Done": [], "Failed": []};
+    r.tasks.filter((t) => done.has(t.id)).forEach((t) => cols["Done"].push({id: t.id, title: t.title, assignee: "Implementer"}));
+    r.tasks.filter((t) => !done.has(t.id)).forEach((t, i) => {
+      const item = {id: t.id, title: t.title, assignee: "Implementer"};
+      if (i > 0 || r.stage !== "implement") cols["To do"].push(item);
+      else if (r.status === "failed") cols["Failed"].push({...item, note: r.failure_reason});
+      else cols["In progress"].push(item);
+    });
+    const stage = {id: r.stage, title: `${r.stage.replace("_", " ")} stage`, assignee: ASSIGNEE[r.stage] || "Factory"};
+    if (r.stage !== "implement" && ["running", "queued"].includes(r.status)) cols["In progress"].push(stage);
+    if (r.status === "failed" && r.stage !== "implement") cols["Failed"].push({...stage, note: r.failure_reason});
+    r.questions.filter((q) => q.status === "pending").forEach((q) =>
+      cols["Needs you"].push({id: q.id, title: q.question, assignee: q.gate ? "Human (approval)" : "Human",
+        note: `Answer in Questions: ${(q.options || []).join(" / ") || "free text"}`}));
+    const card = (c) => `<div class="ticket"><small class="muted">${esc(c.id)} · assigned to ${esc(c.assignee)}</small>
+      <div>${esc(c.title)}</div>${c.note ? `<small class="muted">${esc(c.note)}</small>` : ""}</div>`;
+    const columns = Object.entries(cols).map(([name, items]) =>
+      `<div class="col"><h3>${esc(name)} <span class="muted">${items.length}</span></h3>${items.map(card).join("") || '<small class="muted">empty</small>'}</div>`).join("");
+    return `<h2>Board</h2><p>${picker}</p>
+      <p class="muted">Each card is assigned to the agent doing that work. Tasks come from the plan; the stage card shows the agent running now.</p>
+      <div class="board">${columns}</div>`;
   },
 
   async Questions() {
@@ -222,6 +263,13 @@ async function render() {
     $("#main").innerHTML = `<div class="card failed">${esc(err.message)}</div>`;
   }
 }
+
+$("#main").addEventListener("change", (e) => {
+  if (e.target.id === "board-run") {
+    boardRun = e.target.value;
+    render();
+  }
+});
 
 $("#nav").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]");

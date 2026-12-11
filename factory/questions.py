@@ -23,6 +23,7 @@ def ask(state, cfg, stage, data):
         "options": options,
         "recommended": recommended,
         "status": "pending",
+        "gate": bool(data.get("gate")),
         "answer": None,
         "decided_by": None,
         "created_at": now_iso(),
@@ -30,7 +31,8 @@ def ask(state, cfg, stage, data):
     }
     state["questions"].append(question)
     limit = int(cfg["human"]["max_questions_per_run"])
-    if count > limit:
+    # Gates are approvals: they are never decided by the limit or by a timeout.
+    if count > limit and not question["gate"]:
         decide(state, question, recommended, "limit")
         return question, False
     return question, True
@@ -88,6 +90,8 @@ def expire(state, cfg, now=None):
     now = now or datetime.now(UTC)
     decided = []
     for question in pending(state):
+        if question.get("gate"):
+            continue
         created = datetime.fromisoformat(question["created_at"])
         if now - created >= timedelta(minutes=minutes):
             decide(state, question, question["recommended"], "timeout")

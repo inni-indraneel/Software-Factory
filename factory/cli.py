@@ -46,6 +46,10 @@ def main(argv=None):
     answer_p.add_argument("question_id")
     answer_p.add_argument("text", nargs="+")
 
+    approve_p = sub.add_parser("approve", help="approve (or reject) a run waiting at the approval gate")
+    approve_p.add_argument("run_id")
+    approve_p.add_argument("--reject", action="store_true", help="reject instead of approve")
+
     sub.add_parser("runs", help="list runs")
 
     args = parser.parse_args(argv)
@@ -79,6 +83,15 @@ def main(argv=None):
             return 1
         orch.answer(run_id, args.question_id, " ".join(args.text))
         _print_state(orch.run(run_id), orch)
+        return 0
+    if args.cmd == "approve":
+        st = orch.load(args.run_id)
+        gate = next((q for q in st["questions"] if q.get("gate") and q["status"] == "pending"), None)
+        if gate is None:
+            print(f"run {args.run_id} is not waiting at the approval gate", file=sys.stderr)
+            return 1
+        orch.answer(args.run_id, gate["id"], "reject" if args.reject else "approve")
+        _print_state(orch.run(args.run_id), orch)
         return 0
     if args.cmd == "runs":
         for st in orch.list_runs():

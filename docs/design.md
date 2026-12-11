@@ -19,7 +19,7 @@ Take one feature request for a git repository and deliver a branch that passes t
 ## Stages
 
 ```
-intake -> spec -> plan -> implement -> test -> review -> merge_gate -> report
+intake -> spec -> plan -> implement -> test -> review -> merge_gate -> approval -> report
 ```
 
 | Stage | Input | Output | Failure path |
@@ -31,6 +31,7 @@ intake -> spec -> plan -> implement -> test -> review -> merge_gate -> report
 | test | spec | tests added, test gate passes | failing tests go to the implementer, up to `retries.fix_loop`. |
 | review | diff, spec, checklist | approve, or reasons sent back | revise goes to the implementer, up to `retries.fix_loop`. |
 | merge_gate | worktree | tests and lint pass, review approved | failing gate goes to the implementer, up to `retries.fix_loop`. |
+| approval | run state | human decision | waits for a person. `approve` continues; anything else fails the run. Never auto-decided by the question limit or timeout. |
 | report | run state | `report.md` | none. |
 
 ## Run state
@@ -79,4 +80,4 @@ Agents exchange JSON with the model. The model replies with `{"actions": [...], 
 - The router creates stub clients in dry-run mode, so the whole flow can run with no model server.
 
 ## Dashboard
-Panels: Overview, Runs (with run detail), Questions, Agents, Workers (worktrees and processes, with stop), Models (endpoint test), Config (editable, saved to `config.yaml`), Logs.
+Panels: Overview, Runs (with run detail), Board (tasks as cards in To do / In progress / Needs you / Done / Failed, each assigned to the agent doing the work), Questions, Agents, Workers (worktrees and processes, with stop), Models (endpoint test), Config (editable, saved to `config.yaml`), Logs.

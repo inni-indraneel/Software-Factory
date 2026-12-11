@@ -1,6 +1,7 @@
 """Deterministic state machine. Code controls the stage order; models only work inside a stage.
 
-Stages: intake -> spec -> plan -> implement -> test -> review -> merge_gate -> report.
+Stages: intake -> spec -> plan -> implement -> test -> review -> merge_gate -> approval -> report.
+Approval is a human gate: the run waits until a person approves or rejects it. Nothing is merged by the factory.
 State is saved after every step, so a crashed run resumes from its last saved point.
 """
 
@@ -30,7 +31,7 @@ from .questions import answer_question, ask, expire, find_question, pending
 from .recorder import Recorder, now_iso
 from .tools import ToolBox, Workspace, kill_run_processes
 
-STAGES = ["intake", "spec", "plan", "implement", "test", "review", "merge_gate", "report"]
+STAGES = ["intake", "spec", "plan", "implement", "test", "review", "merge_gate", "approval", "report"]
 TERMINAL = {"completed", "failed", "stopped"}
 MAX_AUTO_RERUNS = 10
 
@@ -456,9 +457,27 @@ class Orchestrator:
                 raise NeedsHuman(fix["question"])
             self._commit(ctx, f"fix {failing[0]} gate (attempt {attempt + 1})")
 
+    def _stage_approval(self, ctx):
+        """Human gate. Waits for an answer; only an explicit 'approve' lets the run continue."""
+        st = ctx.state
+        decision = st["overrides"].get("merge_approval")
+        if decision is None:
+            raise NeedsHuman({
+                "key": "merge_approval",
+                "gate": True,
+                "question": "Approve this run's branch for merge? The factory will not merge it for you.",
+                "why": "The gates and review passed, but no person has read the diff yet.",
+                "options": ["approve", "reject"],
+                "recommended": "reject",
+            })
+        if decision.strip().lower() != "approve":
+            raise StageFailed(f"not approved by a human (answer: {decision})")
+        ctx.recorder.event("approved", by="human", answer=decision)
+
     def _stage_report(self, ctx):
         st = ctx.state
         m = st["metrics"]
+        approved = st["overrides"].get("merge_approval", "").strip().lower() == "approve"
         gate_rows = []
         for g in st["gates"]:
             result = "skipped" if g["skipped"] else ("pass" if g["passed"] else "FAIL")
@@ -474,7 +493,8 @@ class Orchestrator:
         text = "\n".join([
             f"# Run {st['run_id']}",
             "",
-            "**Outcome:** ready for human review. Nothing was pushed to main.",
+            "**Outcome:** approved by a human. Nothing was pushed to main; merge it yourself." if approved
+            else "**Outcome:** ready for human review. Nothing was pushed to main.",
             "",
             f"**Request:** {st['request']}",
             "",

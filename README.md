@@ -7,7 +7,7 @@ A personal software factory. Give it a feature request and a target git reposito
 - **Gates.** Tests, lint and reviewer approval must pass before a change is marked ready. Failures go back to the implementer, within retry limits.
 - **Human questions.** The factory pauses when it is blocked or when a guess would change the output. Answer from the dashboard or the CLI.
 - **Run recorder.** Every prompt, response, tool call, gate result, token count, latency and cost is saved under `runs/<run_id>/`.
-- **Dashboard.** A local web app on port 8080 with overview, runs, questions, agents, workers, models, config and logs.
+- **Dashboard.** A local web app on port 8080 with overview, runs, a task board, questions, agents, workers, models, config and logs.
 
 Design notes are in [docs/design.md](docs/design.md). Decisions and open risks are in [docs/decisions.md](docs/decisions.md).
 
@@ -60,11 +60,12 @@ factory run --request "..." --repo /path/to/repo --dry-run   # stub model, no LL
 factory runs                                                # list runs
 factory resume <run_id>                                     # resume a waiting, failed or stopped run
 factory answer <question_id> "option or your own text"      # answer a question, then resume
+factory approve <run_id> [--reject]                         # approve or reject a run at the approval gate
 ```
 
 If you have not installed the entry point, use `python -m factory.cli` in place of `factory`.
 
-A run ends in `completed` with a branch named `factory/<run_id>` in the target repository, and a report at `runs/<run_id>/report.md`. Nothing is pushed, and nothing touches `main`. To take the change, review it and then run:
+After the gates and review pass, a run waits at the **approval gate** until a person approves it (`factory approve <run_id>`, or the Questions tab). Rejecting it fails the run. Approval never happens automatically, not by timeout or question limit. A completed run has a branch named `factory/<run_id>` in the target repository and a report at `runs/<run_id>/report.md`. Nothing is pushed, and nothing touches `main`. To take the change, run:
 
 ```bash
 git -C /path/to/repo merge factory/<run_id>

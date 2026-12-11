@@ -14,8 +14,11 @@ Each entry: what was decided, why, and what would change it.
 - **`pytest tests`, not bare `pytest`.** Reason: a root pytest run would collect target workspaces under `runs/`. The project has no pytest ini section, so pytest does not treat the project as rootdir for workspaces.
 - **`ruff` added to dev dependencies.** Reason: lint is a required gate, and a missing linter should fail the gate loudly, not skip it silently.
 
+- **Human approval gate before the report.** A run waits at `approval` until a person approves it. Reason: the spec requires a human to decide before a change is taken, and gates alone cannot judge intent. The gate never auto-decides: the question limit and timeouts skip it, and the recommended answer is `reject`. Revisit if unattended runs are needed; then add an explicit opt-in config flag rather than loosening the gate.
+- **Board is built from run state, not stored separately.** Reason: one source of truth, no sync bugs. Cost: fix rounds from the gate and review loops are not shown as separate cards.
+
 ## Verified
-- 27 unit and orchestrator tests pass (`pytest tests`).
+- 29 unit and orchestrator tests pass (`pytest tests`).
 - Dry run completes end to end on a sample repo. Branch created, gates recorded, report written.
 - A failing lint gate loops through three fix attempts, then fails with the reason. The stub implementer cannot fix code, so this is expected.
 - The dashboard API and frontend serve (checked with the test client and a live `factory serve`).
