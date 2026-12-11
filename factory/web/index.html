@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Software Factory</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--text:#e6e8ee;--muted:#8a90a0;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--accent:#58a6ff;--border:#262b36}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f6f7f9;--panel:#fff;--text:#1d2330;--muted:#5b6374;--border:#dde1e8}}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+nav{width:170px;background:var(--panel);border-right:1px solid var(--border);padding:12px;box-sizing:border-box;flex-shrink:0}
+nav h1{font-size:15px;margin:4px 8px 12px}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:8px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:var(--accent);color:#fff}
+main{flex:1;padding:18px;overflow:auto;min-width:0}
+h2{margin:4px 0 12px}h3{margin:4px 0 8px;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat small{color:var(--muted)}.stat b{display:block;font-size:22px;margin-top:4px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.click{cursor:pointer}.click:hover{background:var(--bg)}
+.pill{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--border);white-space:nowrap}
+.completed{color:var(--ok)}.failed,.stopped{color:var(--bad)}.waiting_for_human,.waiting{color:var(--warn)}.running,.working{color:var(--accent)}
+button.act{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;margin:2px}
+button.alt{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;cursor:pointer;margin:2px}
+textarea,input[type=text],input:not([type]){width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;font:inherit}
+textarea#cfg{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:6px;max-height:320px;overflow:auto;font-size:12px;margin:0}
+code{font-size:12px}
+@media (max-width:700px){body{flex-direction:column}nav{width:auto;display:flex;flex-wrap:wrap;gap:4px}nav h1{width:100%}nav button{width:auto}main{padding:16px}}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"><p>Loading…</p></main>
+<script>
+const TABS = ["Overview", "Runs", "Questions", "Agents", "Workers", "Models", "Config", "Logs"];
+let tab = "Overview";
+let openRun = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
+const pill = (s) => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
+const stat = (label, value) => `<div class="card stat"><small>${esc(label)}</small><b>${esc(value)}</b></div>`;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(`${r.status}: ${await r.text()}`);
+  const type = r.headers.get("content-type") || "";
+  return type.includes("json") ? r.json() : r.text();
+}
+function send(path, method, body) {
+  return api(path, {
+    method,
+    headers: {"Content-Type": "application/json"},
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function questionCard(q) {
+  if (q.status !== "pending") {
+    return `<div class="card"><b>${esc(q.question)}</b><div>${pill(q.status)} answer: <code>${esc(q.answer)}</code> (${esc(q.decided_by || "")})</div></div>`;
+  }
+  const opts = (q.options || []).map((o) =>
+    `<button class="act" data-act="answer" data-qid="${esc(q.id)}" data-value="${esc(o)}">${esc(o)}</button>`).join("");
+  return `<div class="card">
+    <div class="muted">Run ${esc(q.run_id)} · ${esc(q.request || "")}</div>
+    <p><b>${esc(q.question)}</b></p>
+    <p>${esc(q.why)}</p>
+    <p>Recommended: <code>${esc(q.recommended)}</code></p>
+    <p>${opts}</p>
+    <p><input type="text" id="ans-${esc(q.id)}" placeholder="or type your own answer">
+    <button class="act" data-act="answer" data-qid="${esc(q.id)}" data-from-input="1">Send answer</button></p>
+  </div>`;
+}
+
+const views = {
+  async Overview() {
+    const o = await api("/api/overview");
+    return `<h2>Overview</h2><div class="grid">
+      ${stat("Factory", o.status)}
+      ${stat("Active runs", o.active_runs.length)}
+      ${stat("Queue", o.queue_length)}
+      ${stat("Pending questions", o.pending_questions)}
+      ${stat("Tokens today", o.tokens_today)}
+      ${stat("Cost today (USD)", o.cost_today.toFixed(4))}
+      ${stat("Success rate", o.success_rate === null ? "n/a" : Math.round(o.success_rate * 100) + "%")}
+      ${stat("Total runs", o.total_runs)}
+    </div>`;
+  },
+
+  async Runs() {
+    const runs = await api("/api/runs");
+    const rows = runs.map((r) => `<tr class="click" data-act="open" data-id="${esc(r.run_id)}">
+      <td>${pill(r.status)}</td><td>${esc(r.stage)}</td><td>${esc(r.request)}</td><td>${esc(r.updated_at)}</td></tr>`).join("");
+    return `<h2>Runs</h2>
+    <div class="card"><h3>New run</h3>
+      <textarea id="req" rows="3" placeholder="Feature request"></textarea>
+      <p><input type="text" id="repo" placeholder="Target repo path (blank = default in config)"></p>
+      <p><label><input type="checkbox" id="dry"> Dry run (stub model, no LLM calls)</label></p>
+      <p><button class="act" data-act="start">Start run</button></p>
+    </div>
+    <div class="card"><table>
+      <tr><th>Status</th><th>Stage</th><th>Request</th><th>Updated</th></tr>
+      ${rows || '<tr><td colspan="4">No runs yet.</td></tr>'}
+    </table></div>`;
+  },
+
+  async Questions() {
+    const q = await api("/api/questions");
+    const pending = q.pending.map(questionCard).join("") || "<p>No pending questions.</p>";
+    const answered = q.answered.map(questionCard).join("") || "<p>None yet.</p>";
+    return `<h2>Questions</h2><h3>Pending</h3>${pending}<h3>Answered</h3>${answered}`;
+  },
+
+  async Agents() {
+    const agents = await api("/api/agents");
+    const rows = agents.map((a) => `<tr>
+      <td>${esc(a.agent)}</td><td>${esc(a.role)}</td><td><code>${esc(a.model)}</code></td>
+      <td>${pill(a.status)}</td><td>${esc(a.task)}</td><td>${esc(a.run_id)}</td></tr>`).join("");
+    return `<h2>Agents</h2><div class="card"><table>
+      <tr><th>Agent</th><th>Role</th><th>Model</th><th>Status</th><th>Task</th><th>Run</th></tr>${rows}
+    </table></div>`;
+  },
+
+  async Workers() {
+    const w = await api("/api/workers");
+    const trees = w.worktrees.map((t) => `<tr>
+      <td>${esc(t.run_id)}</td><td>${pill(t.status)}</td><td>${esc(t.stage)}</td>
+      <td><code>${esc(t.branch)}</code></td><td>${esc(t.workspace)}</td></tr>`).join("");
+    const procs = w.processes.map((p) => `<tr>
+      <td>${esc(p.run_id)}</td><td>${esc(p.pid)}</td><td><code>${esc(p.command)}</code></td>
+      <td>${esc(p.elapsed_s)}</td>
+      <td><button class="alt" data-act="stop" data-id="${esc(p.run_id)}">Stop run</button></td></tr>`).join("");
+    return `<h2>Workers</h2>
+      <div class="card"><h3>Worktrees</h3><table>
+        <tr><th>Run</th><th>Status</th><th>Stage</th><th>Branch</th><th>Workspace</th></tr>
+        ${trees || '<tr><td colspan="5">none</td></tr>'}</table></div>
+      <div class="card"><h3>Running processes</h3><table>
+        <tr><th>Run</th><th>PID</th><th>Command</th><th>Elapsed (s)</th><th></th></tr>
+        ${procs || '<tr><td colspan="5">none</td></tr>'}</table></div>`;
+  },
+
+  async Models() {
+    const models = await api("/api/models");
+    const rows = Object.entries(models).map(([role, s]) => `<tr>
+      <td>${esc(role)}</td><td><code>${esc(s.model)}</code></td><td>${esc(s.base_url)}</td>
+      <td>${s.api_key_set ? "set" : (s.api_key_env ? "missing" : "not needed")}</td>
+      <td><button class="act" data-act="ping" data-role="${esc(role)}">Test</button></td></tr>`).join("");
+    return `<h2>Models</h2><div class="card"><table>
+      <tr><th>Role</th><th>Model</th><th>Endpoint</th><th>API key</th><th></th></tr>${rows}
+    </table><p>Test sends one ping and shows latency. Dry runs never call these endpoints.</p></div>`;
+  },
+
+  async Config() {
+    const c = await api("/api/config");
+    return `<h2>Config</h2><div class="card">
+      <p>Edit as JSON. Saving writes config.yaml. Changes to runs_dir apply after restart.</p>
+      <textarea id="cfg" rows="28">${esc(JSON.stringify(c, null, 2))}</textarea>
+      <p><button class="act" data-act="save-config">Save</button></p></div>`;
+  },
+
+  async Logs() {
+    const events = await api("/api/logs?limit=300");
+    const lines = events.map((e) => esc(`${e.ts} [${e.run_id}] ${e.kind} ${JSON.stringify(e).slice(0, 400)}`));
+    return `<h2>Logs</h2><div class="card"><pre>${lines.join("\n") || "No events yet."}</pre></div>`;
+  },
+};
+
+async function runDetail(id) {
+  const [r, diff, report] = await Promise.all([
+    api(`/api/runs/${encodeURIComponent(id)}`),
+    api(`/api/runs/${encodeURIComponent(id)}/diff`).catch((e) => e.message),
+    api(`/api/runs/${encodeURIComponent(id)}/report`).catch((e) => e.message),
+  ]);
+  const stageNodes = r.stages.map((s, i) => {
+    const cls = i < r.stage_index ? "completed" : (i === r.stage_index && r.status === "running" ? "running" : "");
+    return `<span class="pill ${cls}">${esc(s)}</span>`;
+  }).join(" ");
+  const gates = r.gates.map((g) => `<tr>
+    <td>${esc(g.gate)}</td><td>${g.skipped ? "skipped" : (g.passed ? "pass" : "FAIL")}</td>
+    <td><code>${esc(g.command)}</code></td><td><pre>${esc(g.output)}</pre></td></tr>`).join("");
+  const tasks = r.tasks.map((t) => `<li>${r.completed_tasks.includes(t.id) ? "[done] " : ""}${esc(t.id)}: ${esc(t.title)}</li>`).join("");
+  const questions = r.questions.map(questionCard).join("") || "<p>No questions.</p>";
+  const assumptions = r.assumptions.map((a) => `<li>${esc(a)}</li>`).join("") || "<li>none</li>";
+  const events = r.events.slice(-100).map((e) => esc(`${e.ts} ${e.kind} ${JSON.stringify(e).slice(0, 300)}`)).join("\n");
+  let actions = "";
+  if (r.status === "running" || r.status === "queued") {
+    actions = `<button class="alt" data-act="stop" data-id="${esc(id)}">Stop</button>`;
+  } else if (["waiting_for_human", "failed", "stopped"].includes(r.status)) {
+    actions = `<button class="act" data-act="resume" data-id="${esc(id)}">Resume</button>`;
+  }
+  const m = r.metrics;
+  return `<button class="alt" data-act="back">← All runs</button>
+    <h2>Run ${esc(id)} ${pill(r.status)}</h2>
+    <p>${esc(r.request)}</p>
+    ${r.failure_reason ? `<p class="failed">Failure: ${esc(r.failure_reason)}</p>` : ""}
+    <p>${actions}</p>
+    <p>${stageNodes}</p>
+    <p class="muted">Branch <code>${esc(r.branch)}</code> · tokens ${m.prompt_tokens + m.completion_tokens} · cost ${m.cost} · LLM calls ${m.llm_calls}</p>
+    <div class="card"><h3>Questions</h3>${questions}</div>
+    <div class="card"><h3>Assumptions</h3><ul>${assumptions}</ul></div>
+    <div class="card"><h3>Tasks</h3><ul>${tasks || "<li>none yet</li>"}</ul></div>
+    <div class="card"><h3>Gates</h3><table>${gates || "<tr><td>none yet</td></tr>"}</table></div>
+    <div class="card"><h3>Reviews</h3><pre>${esc(JSON.stringify(r.reviews, null, 2))}</pre></div>
+    <div class="card"><h3>Diff</h3><pre>${esc(diff)}</pre></div>
+    <div class="card"><h3>Final report</h3><pre>${esc(report)}</pre></div>
+    <div class="card"><h3>Live events</h3><pre>${events || "No events yet."}</pre></div>`;
+}
+
+function renderNav() {
+  $("#nav").innerHTML = `<h1>Software Factory</h1>` + TABS.map((t) =>
+    `<button data-tab="${t}" class="${t === tab && !openRun ? "on" : ""}">${t}</button>`).join("");
+}
+
+async function render() {
+  renderNav();
+  try {
+    $("#main").innerHTML = openRun ? await runDetail(openRun) : await views[tab]();
+  } catch (err) {
+    $("#main").innerHTML = `<div class="card failed">${esc(err.message)}</div>`;
+  }
+}
+
+$("#nav").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]");
+  if (!b) return;
+  tab = b.dataset.tab;
+  openRun = null;
+  render();
+});
+
+$("#main").addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  try {
+    if (act === "open") openRun = el.dataset.id;
+    else if (act === "back") openRun = null;
+    else if (act === "start") {
+      const request = $("#req").value.trim();
+      if (!request) throw new Error("Enter a feature request first");
+      const body = {request, repo: $("#repo").value.trim() || null, dry_run: $("#dry").checked};
+      const run = await send("/api/runs", "POST", body);
+      openRun = run.run_id;
+    } else if (act === "stop") {
+      await send(`/api/runs/${encodeURIComponent(el.dataset.id)}/stop`, "POST");
+    } else if (act === "resume") {
+      await send(`/api/runs/${encodeURIComponent(el.dataset.id)}/resume`, "POST");
+    } else if (act === "answer") {
+      const text = el.dataset.fromInput ? $(`#ans-${el.dataset.qid}`).value.trim() : el.dataset.value;
+      if (!text) throw new Error("Type an answer first");
+      await send(`/api/questions/${encodeURIComponent(el.dataset.qid)}/answer`, "POST", {answer: text});
+    } else if (act === "ping") {
+      const result = await send(`/api/models/${encodeURIComponent(el.dataset.role)}/test`, "POST");
+      alert(JSON.stringify(result, null, 2));
+    } else if (act === "save-config") {
+      const config = JSON.parse($("#cfg").value);
+      await send("/api/config", "PUT", {config});
+      alert("Saved to config.yaml");
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+  render();
+});
+
+// Refresh every 3 seconds, but never while the user is typing in a field.
+setInterval(() => {
+  const active = document.activeElement;
+  if (active && $("#main").contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) return;
+  render();
+}, 3000);
+
+render();
+</script>
+</body>
+</html>

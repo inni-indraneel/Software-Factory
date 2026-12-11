@@ -1,0 +1,51 @@
+# Copy to config.yaml and edit. Every value can be overridden in the dashboard Config panel.
+
+# Open-weight models. Any OpenAI-compatible HTTP endpoint works:
+# Ollama, vLLM, LM Studio, or a free hosted tier. No vendor is hardcoded.
+models:
+  coder:                      # planner, implementer, tester
+    base_url: http://localhost:11434/v1
+    model: qwen2.5-coder:14b
+    api_key_env: ""           # name of an env var holding the key; leave empty for local servers
+    price_per_1k: 0.0         # cost per 1K tokens; 0 for local models
+    timeout_seconds: 300
+  reviewer:                   # keep this a different model from the coder when you can
+    base_url: http://localhost:11434/v1
+    model: qwen2.5-coder:7b
+    api_key_env: ""
+    price_per_1k: 0.0
+    timeout_seconds: 300
+
+# Retry limits. When a stage exhausts its retries, the run stops with status "failed".
+retries:
+  planning: 2
+  implement: 3              # attempts per task
+  fix_loop: 3               # fix attempts after failing tests or review
+
+max_agent_steps: 12         # tool-call rounds per agent invocation
+max_tool_output_chars: 8000
+
+targets:
+  default_repo: ""          # path to the target git repository
+  test_command: "pytest -q" # empty = the run asks you which command to use
+  lint_command: "ruff check ."  # empty = lint gate skipped (recorded as an assumption)
+
+tools:
+  allowed_commands:         # prefixes; a command runs only if it starts with one of these
+    - pytest
+    - python -m pytest
+    - ruff
+    - python -m ruff
+    - npm test
+    - npx eslint
+  command_timeout_seconds: 300
+
+dashboard:
+  host: 127.0.0.1
+  port: 8080
+
+human:
+  timeout_minutes: 0        # 0 = wait indefinitely; otherwise take the recommended option after this many minutes
+  max_questions_per_run: 5  # after this, the factory decides itself and records an assumption
+
+runs_dir: runs
