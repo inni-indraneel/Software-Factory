@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "factory",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["-m", "factory.cli", "serve", "--port", "8800"],
+      "port": 8800
+    }
+  ]
+}

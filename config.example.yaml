@@ -1,0 +1,27 @@
+# Copy to config.yaml (gitignored) and adjust. Every key is optional.
+
+# Model in opencode's provider/model form.
+model: ollama/qwen3.5:9b
+
+# opencode binary and the opencode config that points it at Ollama.
+opencode_bin: opencode
+# opencode_config: factory/opencode.ollama.json
+
+# Where run state, logs and worktrees go.
+runs_dir: runs
+
+# How many implement -> gates -> review rounds before a run fails.
+max_attempts: 3
+
+# Seconds one agent call may take.
+step_timeout_s: 900
+
+# Test command for the target repo. Leave unset to auto-detect
+# (pytest, npm test, go test, cargo test, make test).
+# test_command: python -m pytest -q
+
+# Optional lint command; a failure blocks the run.
+# lint_command: ruff check .
+
+# Standards the reviewer checks against.
+# standards_path: factory/standards.md
