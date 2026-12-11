@@ -5,51 +5,108 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Software Factory</title>
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--text:#e6e8ee;--muted:#8a90a0;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--accent:#58a6ff;--border:#262b36}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f6f7f9;--panel:#fff;--text:#1d2330;--muted:#5b6374;--border:#dde1e8}}
-body{margin:0;font:14px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
-nav{width:170px;background:var(--panel);border-right:1px solid var(--border);padding:12px;box-sizing:border-box;flex-shrink:0}
-nav h1{font-size:15px;margin:4px 8px 12px}
-nav button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:8px;border-radius:6px;cursor:pointer;font:inherit}
-nav button.on{background:var(--accent);color:#fff}
-main{flex:1;padding:18px;overflow:auto;min-width:0}
-h2{margin:4px 0 12px}h3{margin:4px 0 8px;font-size:15px}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere}
+:root{--bg:#f7f7f6;--panel:#ffffff;--side:#f1f1ee;--text:#1c1c1a;--muted:#6f6f6a;--border:#e2e2dd;
+  --accent:#2f6feb;--ok:#1f883d;--bad:#cf222e;--warn:#9a6700;--ink:#1c1c1a}
+:root[data-theme="dark"]{--bg:#161618;--panel:#1f1f22;--side:#1a1a1d;--text:#ececea;--muted:#9a9a94;--border:#2e2e33;--accent:#6ea8fe;--ok:#3fb950;--bad:#ff7b72;--warn:#d29922;--ink:#ececea}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text)}
+.app{display:grid;grid-template-columns:72px 240px minmax(0,1fr);height:100vh}
+.rail{background:var(--side);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0;overflow:auto}
+.rail .logo{width:36px;height:36px;border-radius:9px;background:var(--ink);color:var(--panel);display:grid;place-items:center;font-weight:700;margin-bottom:12px}
+.rail button{width:58px;background:none;border:0;border-radius:9px;padding:8px 0;color:var(--muted);cursor:pointer;font:11px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:3px}
+.rail button .g{font-size:18px;line-height:1}
+.rail button.on{background:var(--panel);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.side{background:var(--side);border-right:1px solid var(--border);padding:16px 10px;overflow:auto}
+.side h1{font-size:15px;margin:2px 8px 10px}
+.side h4{margin:16px 8px 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.side button{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;padding:7px 8px;border-radius:7px;color:var(--text);cursor:pointer;font:inherit;text-align:left}
+.side button:hover{background:var(--panel)}
+.side button.on{background:var(--panel);box-shadow:0 0 0 1px var(--border)}
+.side .n{color:var(--muted);font-size:12px}
+.main{min-width:0;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.topbar{padding:12px 20px;border-bottom:1px solid var(--border);background:var(--panel);display:flex;align-items:center;gap:12px;flex-shrink:0}
+.topbar h2{margin:0;font-size:16px}
+.topbar .sub{color:var(--muted);font-size:13px}
+.content{padding:18px 20px;overflow:auto;flex:1;min-height:0}
+h2{margin:4px 0 12px;font-size:18px}h3{margin:4px 0 8px;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .stat small{color:var(--muted)}.stat b{display:block;font-size:22px;margin-top:4px}
 table{width:100%;border-collapse:collapse}
-td,th{padding:6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
-.click{cursor:pointer}.click:hover{background:var(--bg)}
-.pill{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--border);white-space:nowrap}
+td,th{padding:7px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.click{cursor:pointer}.click:hover{background:var(--side)}
+.pill{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--border);white-space:nowrap;background:var(--panel)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
 .completed{color:var(--ok)}.failed,.stopped{color:var(--bad)}.waiting_for_human,.waiting{color:var(--warn)}.running,.working{color:var(--accent)}
-button.act{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;margin:2px}
-button.alt{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;cursor:pointer;margin:2px}
-textarea,input[type=text],input:not([type]){width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px;font:inherit}
+button.act{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 11px;cursor:pointer;margin:2px;font:inherit}
+button.alt{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:5px 10px;cursor:pointer;margin:2px;font:inherit}
+textarea,input[type=text],input:not([type]),select{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:7px;font:inherit}
+select{width:auto;max-width:100%}
 textarea#cfg{font-family:ui-monospace,Menlo,monospace;font-size:12px}
-pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:6px;max-height:320px;overflow:auto;font-size:12px;margin:0}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:7px;max-height:320px;overflow:auto;font-size:12px;margin:0}
 code{font-size:12px}
-.board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:10px;overflow-x:auto}
-.col{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px;min-height:120px}
-.col h3{display:flex;justify-content:space-between}
-.ticket{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0;overflow-wrap:anywhere}
-@media (max-width:700px){body{flex-direction:column}nav{width:auto;display:flex;flex-wrap:wrap;gap:4px}nav h1{width:100%}nav button{width:auto}main{padding:16px}}
+/* board */
+.board{display:grid;grid-template-columns:repeat(5,minmax(210px,1fr));gap:14px;align-items:start;min-width:1000px}
+.col{background:var(--side);border-radius:10px;padding:10px;min-height:240px}
+.col-h{display:flex;align-items:center;gap:8px;padding:2px 4px 8px;font-size:13px;font-weight:600}
+.col-h .n{color:var(--muted);font-weight:400}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;flex-shrink:0}
+.ticket{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:10px 11px;margin-top:8px;box-shadow:0 1px 1px rgba(0,0,0,.03)}
+.tk-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.tk-title{font-weight:600;margin:6px 0;line-height:1.35;color:var(--text)}
+.tag{display:inline-block;background:var(--side);border:1px solid var(--border);border-radius:5px;padding:0 6px;font-size:12px;margin:2px 4px 2px 0;color:var(--muted)}
+.tk-foot{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.tk-foot .time{margin-left:auto}
+.avatar{width:20px;height:20px;border-radius:50%;color:#fff;font-size:10px;display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.working-badge{color:var(--accent);font-weight:600}
+.board-wrap{overflow-x:auto}
+@media (max-width:900px){.app{grid-template-columns:72px 200px minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<nav id="nav"></nav>
-<main id="main"><p>Loading…</p></main>
+<div class="app">
+  <nav class="rail" id="rail"></nav>
+  <aside class="side" id="side"></aside>
+  <main class="main">
+    <div class="topbar" id="top"></div>
+    <div class="content" id="main"><p>Loading…</p></div>
+  </main>
+</div>
 <script>
 const TABS = ["Overview", "Runs", "Board", "Questions", "Agents", "Workers", "Models", "Config", "Logs"];
-let tab = "Overview";
-let openRun = null;
-let boardRun = null;
+const GLYPH = {Overview: "⌂", Runs: "≡", Board: "▦", Questions: "?", Agents: "◉", Workers: "⚙", Models: "◈", Config: "✎", Logs: "☰"};
+const VIEWS = {
+  "All runs": () => true,
+  "Needs you": (r) => r.status === "waiting_for_human",
+  "Active": (r) => ["running", "queued"].includes(r.status),
+  "Completed": (r) => r.status === "completed",
+  "Failed": (r) => r.status === "failed",
+};
 const ASSIGNEE = {intake: "Factory", spec: "Planner", plan: "Planner", implement: "Implementer",
   test: "Tester", review: "Reviewer", merge_gate: "Implementer", approval: "Human", report: "Factory"};
+const PALETTE = ["#2f6feb", "#8250df", "#1a7f37", "#bf3989", "#9a6700", "#0969da", "#cf222e", "#6e7781"];
+
+let tab = "Board";
+let openRun = null;
+let boardRun = null;
+let filter = {kind: "view", value: "All runs"};
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
 const pill = (s) => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
 const stat = (label, value) => `<div class="card stat"><small>${esc(label)}</small><b>${esc(value)}</b></div>`;
+const repoName = (r) => String(r.repo || "").split("/").filter(Boolean).pop() || "(no repo)";
+const initials = (name) => String(name || "?").split(/[\s()]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const colorFor = (name) => { let h = 0; for (const c of String(name || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+function ago(iso) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 60) return `${m}m ago`;
+  if (m < 1440) return `${Math.round(m / 60)}h ago`;
+  return `${Math.round(m / 1440)}d ago`;
+}
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -63,6 +120,11 @@ function send(path, method, body) {
     headers: {"Content-Type": "application/json"},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+function visibleRuns(runs) {
+  if (filter.kind === "repo") return runs.filter((r) => repoName(r) === filter.value);
+  return runs.filter(VIEWS[filter.value] || VIEWS["All runs"]);
 }
 
 function questionCard(q) {
@@ -85,7 +147,7 @@ function questionCard(q) {
 const views = {
   async Overview() {
     const o = await api("/api/overview");
-    return `<h2>Overview</h2><div class="grid">
+    return `<div class="grid">
       ${stat("Factory", o.status)}
       ${stat("Active runs", o.active_runs.length)}
       ${stat("Queue", o.queue_length)}
@@ -98,25 +160,25 @@ const views = {
   },
 
   async Runs() {
-    const runs = await api("/api/runs");
+    const runs = visibleRuns(await api("/api/runs"));
     const rows = runs.map((r) => `<tr class="click" data-act="open" data-id="${esc(r.run_id)}">
-      <td>${pill(r.status)}</td><td>${esc(r.stage)}</td><td>${esc(r.request)}</td><td>${esc(r.updated_at)}</td></tr>`).join("");
-    return `<h2>Runs</h2>
-    <div class="card"><h3>New run</h3>
+      <td>${pill(r.status)}</td><td>${esc(r.stage)}</td><td>${esc(repoName(r))}</td><td>${esc(r.request)}</td><td class="muted">${esc(ago(r.updated_at))}</td></tr>`).join("");
+    return `<div class="card"><h3>New run</h3>
       <textarea id="req" rows="3" placeholder="Feature request"></textarea>
       <p><input type="text" id="repo" placeholder="Target repo path (blank = default in config)"></p>
       <p><label><input type="checkbox" id="dry"> Dry run (stub model, no LLM calls)</label></p>
       <p><button class="act" data-act="start">Start run</button></p>
     </div>
     <div class="card"><table>
-      <tr><th>Status</th><th>Stage</th><th>Request</th><th>Updated</th></tr>
-      ${rows || '<tr><td colspan="4">No runs yet.</td></tr>'}
+      <tr><th>Status</th><th>Stage</th><th>Project</th><th>Request</th><th>Updated</th></tr>
+      ${rows || '<tr><td colspan="5">No runs in this view.</td></tr>'}
     </table></div>`;
   },
 
   async Board() {
-    const runs = await api("/api/runs");
-    if (!runs.length) return `<h2>Board</h2><div class="card">No runs yet. Start one from the Runs tab.</div>`;
+    const all = await api("/api/runs");
+    const runs = visibleRuns(all);
+    if (!runs.length) return `<div class="card">No runs in this view. Start one from Runs.</div>`;
     if (!runs.some((x) => x.run_id === boardRun)) {
       const live = runs.find((x) => ["running", "queued", "waiting_for_human"].includes(x.status));
       boardRun = (live || runs[0]).run_id;
@@ -125,34 +187,49 @@ const views = {
       `<option value="${esc(x.run_id)}" ${x.run_id === boardRun ? "selected" : ""}>${esc(x.run_id)} · ${esc(x.status)} · ${esc(x.request.slice(0, 60))}</option>`).join("")}</select>`;
     const r = await api(`/api/runs/${encodeURIComponent(boardRun)}`);
     const done = new Set(r.completed_tasks);
+    const updated = r.updated_at;
     const cols = {"To do": [], "In progress": [], "Needs you": [], "Done": [], "Failed": []};
-    r.tasks.filter((t) => done.has(t.id)).forEach((t) => cols["Done"].push({id: t.id, title: t.title, assignee: "Implementer"}));
+    r.tasks.filter((t) => done.has(t.id)).forEach((t) =>
+      cols["Done"].push({id: t.id, title: t.title, assignee: "Implementer", tags: ["implement"], updated}));
     r.tasks.filter((t) => !done.has(t.id)).forEach((t, i) => {
-      const item = {id: t.id, title: t.title, assignee: "Implementer"};
+      const item = {id: t.id, title: t.title, assignee: "Implementer", tags: ["implement"], updated};
       if (i > 0 || r.stage !== "implement") cols["To do"].push(item);
       else if (r.status === "failed") cols["Failed"].push({...item, note: r.failure_reason});
-      else cols["In progress"].push(item);
+      else cols["In progress"].push({...item, working: r.status === "running"});
     });
-    const stage = {id: r.stage, title: `${r.stage.replace("_", " ")} stage`, assignee: ASSIGNEE[r.stage] || "Factory"};
-    if (r.stage !== "implement" && ["running", "queued"].includes(r.status)) cols["In progress"].push(stage);
+    const stage = {id: r.stage, title: `${r.stage.replace("_", " ")} stage`, assignee: ASSIGNEE[r.stage] || "Factory",
+      tags: ["stage"], updated};
+    if (r.stage !== "implement" && ["running", "queued"].includes(r.status)) cols["In progress"].push({...stage, working: r.status === "running"});
     if (r.status === "failed" && r.stage !== "implement") cols["Failed"].push({...stage, note: r.failure_reason});
     r.questions.filter((q) => q.status === "pending").forEach((q) =>
       cols["Needs you"].push({id: q.id, title: q.question, assignee: q.gate ? "Human (approval)" : "Human",
+        tags: [q.gate ? "approval" : "question"], updated,
         note: `Answer in Questions: ${(q.options || []).join(" / ") || "free text"}`}));
-    const card = (c) => `<div class="ticket"><small class="muted">${esc(c.id)} · assigned to ${esc(c.assignee)}</small>
-      <div>${esc(c.title)}</div>${c.note ? `<small class="muted">${esc(c.note)}</small>` : ""}</div>`;
+    const dotColor = {"To do": "#6e7781", "In progress": "var(--accent)", "Needs you": "var(--warn)", "Done": "var(--ok)", "Failed": "var(--bad)"};
+    const card = (c) => `<div class="ticket">
+      <div class="tk-top"><span>${esc(c.id)}</span>${c.working ? '<span class="working-badge">● Working</span>' : ""}</div>
+      <div class="tk-title">${esc(c.title)}</div>
+      ${(c.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
+      ${c.note ? `<div class="muted small" style="margin-top:6px">${esc(c.note)}</div>` : ""}
+      <div class="tk-foot">
+        <span class="avatar" style="background:${colorFor(c.assignee)}">${esc(initials(c.assignee))}</span>
+        <span>${esc(c.assignee)}</span>
+        <span class="time">${esc(ago(c.updated))}</span>
+      </div></div>`;
     const columns = Object.entries(cols).map(([name, items]) =>
-      `<div class="col"><h3>${esc(name)} <span class="muted">${items.length}</span></h3>${items.map(card).join("") || '<small class="muted">empty</small>'}</div>`).join("");
-    return `<h2>Board</h2><p>${picker}</p>
-      <p class="muted">Each card is assigned to the agent doing that work. Tasks come from the plan; the stage card shows the agent running now.</p>
-      <div class="board">${columns}</div>`;
+      `<div class="col"><div class="col-h"><span class="dot" style="color:${dotColor[name]}"></span>${esc(name)} <span class="n">${items.length}</span></div>${items.map(card).join("") || '<div class="muted small" style="padding:8px 4px">No cards</div>'}</div>`).join("");
+    return `<div class="card" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="muted">Run</span>${picker}
+        <span class="muted small">Cards are tasks from the plan, assigned to the agent doing the work.</span>
+      </div>
+      <div class="board-wrap"><div class="board">${columns}</div></div>`;
   },
 
   async Questions() {
     const q = await api("/api/questions");
     const pending = q.pending.map(questionCard).join("") || "<p>No pending questions.</p>";
     const answered = q.answered.map(questionCard).join("") || "<p>None yet.</p>";
-    return `<h2>Questions</h2><h3>Pending</h3>${pending}<h3>Answered</h3>${answered}`;
+    return `<h3>Pending</h3>${pending}<h3>Answered</h3>${answered}`;
   },
 
   async Agents() {
@@ -160,7 +237,7 @@ const views = {
     const rows = agents.map((a) => `<tr>
       <td>${esc(a.agent)}</td><td>${esc(a.role)}</td><td><code>${esc(a.model)}</code></td>
       <td>${pill(a.status)}</td><td>${esc(a.task)}</td><td>${esc(a.run_id)}</td></tr>`).join("");
-    return `<h2>Agents</h2><div class="card"><table>
+    return `<div class="card"><table>
       <tr><th>Agent</th><th>Role</th><th>Model</th><th>Status</th><th>Task</th><th>Run</th></tr>${rows}
     </table></div>`;
   },
@@ -174,8 +251,7 @@ const views = {
       <td>${esc(p.run_id)}</td><td>${esc(p.pid)}</td><td><code>${esc(p.command)}</code></td>
       <td>${esc(p.elapsed_s)}</td>
       <td><button class="alt" data-act="stop" data-id="${esc(p.run_id)}">Stop run</button></td></tr>`).join("");
-    return `<h2>Workers</h2>
-      <div class="card"><h3>Worktrees</h3><table>
+    return `<div class="card"><h3>Worktrees</h3><table>
         <tr><th>Run</th><th>Status</th><th>Stage</th><th>Branch</th><th>Workspace</th></tr>
         ${trees || '<tr><td colspan="5">none</td></tr>'}</table></div>
       <div class="card"><h3>Running processes</h3><table>
@@ -189,14 +265,14 @@ const views = {
       <td>${esc(role)}</td><td><code>${esc(s.model)}</code></td><td>${esc(s.base_url)}</td>
       <td>${s.api_key_set ? "set" : (s.api_key_env ? "missing" : "not needed")}</td>
       <td><button class="act" data-act="ping" data-role="${esc(role)}">Test</button></td></tr>`).join("");
-    return `<h2>Models</h2><div class="card"><table>
+    return `<div class="card"><table>
       <tr><th>Role</th><th>Model</th><th>Endpoint</th><th>API key</th><th></th></tr>${rows}
-    </table><p>Test sends one ping and shows latency. Dry runs never call these endpoints.</p></div>`;
+    </table><p class="muted">Test sends one ping and shows latency. Dry runs never call these endpoints.</p></div>`;
   },
 
   async Config() {
     const c = await api("/api/config");
-    return `<h2>Config</h2><div class="card">
+    return `<div class="card">
       <p>Edit as JSON. Saving writes config.yaml. Changes to runs_dir apply after restart.</p>
       <textarea id="cfg" rows="28">${esc(JSON.stringify(c, null, 2))}</textarea>
       <p><button class="act" data-act="save-config">Save</button></p></div>`;
@@ -205,7 +281,7 @@ const views = {
   async Logs() {
     const events = await api("/api/logs?limit=300");
     const lines = events.map((e) => esc(`${e.ts} [${e.run_id}] ${e.kind} ${JSON.stringify(e).slice(0, 400)}`));
-    return `<h2>Logs</h2><div class="card"><pre>${lines.join("\n") || "No events yet."}</pre></div>`;
+    return `<div class="card"><pre>${lines.join("\n") || "No events yet."}</pre></div>`;
   },
 };
 
@@ -234,8 +310,7 @@ async function runDetail(id) {
   }
   const m = r.metrics;
   return `<button class="alt" data-act="back">← All runs</button>
-    <h2>Run ${esc(id)} ${pill(r.status)}</h2>
-    <p>${esc(r.request)}</p>
+    <h2 style="margin-top:12px">${esc(r.request)}</h2>
     ${r.failure_reason ? `<p class="failed">Failure: ${esc(r.failure_reason)}</p>` : ""}
     <p>${actions}</p>
     <p>${stageNodes}</p>
@@ -250,15 +325,42 @@ async function runDetail(id) {
     <div class="card"><h3>Live events</h3><pre>${events || "No events yet."}</pre></div>`;
 }
 
-function renderNav() {
-  $("#nav").innerHTML = `<h1>Software Factory</h1>` + TABS.map((t) =>
-    `<button data-tab="${t}" class="${t === tab && !openRun ? "on" : ""}">${t}</button>`).join("");
+function renderRail() {
+  $("#rail").innerHTML = `<div class="logo">SF</div>` + TABS.map((t) =>
+    `<button data-tab="${t}" class="${t === tab && !openRun ? "on" : ""}" title="${t}"><span class="g">${GLYPH[t]}</span>${t}</button>`).join("");
+}
+
+async function renderSide() {
+  const runs = await api("/api/runs");
+  const viewButtons = Object.keys(VIEWS).map((name) => {
+    const n = runs.filter(VIEWS[name]).length;
+    const on = filter.kind === "view" && filter.value === name;
+    return `<button data-view="${esc(name)}" class="${on ? "on" : ""}"><span>${esc(name)}</span><span class="n">${n}</span></button>`;
+  }).join("");
+  const repos = [...new Set(runs.map(repoName))].sort();
+  const repoButtons = repos.map((name) => {
+    const n = runs.filter((r) => repoName(r) === name).length;
+    const on = filter.kind === "repo" && filter.value === name;
+    return `<button data-repo="${esc(name)}" class="${on ? "on" : ""}"><span>${esc(name)}</span><span class="n">${n}</span></button>`;
+  }).join("") || '<div class="muted small" style="padding:6px 8px">No projects yet</div>';
+  $("#side").innerHTML = `<h1>Software Factory</h1>
+    <h4>Views</h4>${viewButtons}
+    <h4>Projects</h4>${repoButtons}`;
+}
+
+function renderTop() {
+  const title = openRun ? `Run ${openRun}` : tab;
+  const sub = !openRun && (tab === "Board" || tab === "Runs")
+    ? (filter.kind === "repo" ? `Project: ${filter.value}` : filter.value) : "";
+  $("#top").innerHTML = `<h2>${esc(title)}</h2><span class="sub">${esc(sub)}</span>`;
 }
 
 async function render() {
-  renderNav();
+  renderRail();
+  renderTop();
   try {
-    $("#main").innerHTML = openRun ? await runDetail(openRun) : await views[tab]();
+    const [, content] = await Promise.all([renderSide(), openRun ? runDetail(openRun) : views[tab]()]);
+    $("#main").innerHTML = content;
   } catch (err) {
     $("#main").innerHTML = `<div class="card failed">${esc(err.message)}</div>`;
   }
@@ -271,11 +373,21 @@ $("#main").addEventListener("change", (e) => {
   }
 });
 
-$("#nav").addEventListener("click", (e) => {
+$("#rail").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]");
   if (!b) return;
   tab = b.dataset.tab;
   openRun = null;
+  render();
+});
+
+$("#side").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-view], button[data-repo]");
+  if (!b) return;
+  filter = b.dataset.view ? {kind: "view", value: b.dataset.view} : {kind: "repo", value: b.dataset.repo};
+  boardRun = null;
+  openRun = null;
+  if (!["Board", "Runs"].includes(tab)) tab = "Board";
   render();
 });
 
