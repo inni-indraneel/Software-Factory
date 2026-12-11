@@ -1,0 +1,106 @@
+"""Run state on disk: runs/<id>/run.json plus an append-only events.jsonl per run."""
+
+from __future__ import annotations
+
+import json
+import threading
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+# status: queued | running | done | failed
+# stage:  queued | understand | plan | write_tests | implement | gates | review | commit
+#         | done | failed
+@dataclass
+class Run:
+    id: str
+    request: str
+    repo: str
+    project: str
+    status: str = "queued"
+    stage: str = "queued"
+    attempt: int = 0
+    branch: str = ""
+    workspace: str = ""
+    commit: str | None = None
+    test_command: str | None = None
+    error: str | None = None
+    plan: dict | None = None
+    gates: list[dict] = field(default_factory=list)
+    review: dict | None = None
+    usage: dict = field(default_factory=lambda: {
+        "agent_calls": 0, "tokens_in": 0, "tokens_out": 0, "agent_seconds": 0.0,
+    })
+    created_at: str = field(default_factory=now_iso)
+    updated_at: str = field(default_factory=now_iso)
+    finished_at: str | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class RunStore:
+    def __init__(self, root: str | Path):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def run_dir(self, run_id: str) -> Path:
+        return self.root / run_id
+
+    def create(self, request: str, repo: str, project: str | None = None) -> Run:
+        with self._lock:
+            numbers = [
+                int(p.name.split("-")[1]) for p in self.root.glob("RUN-*")
+                if p.name.split("-")[1].isdigit()
+            ]
+            run_id = f"RUN-{(max(numbers, default=0) + 1):03d}"
+            self.run_dir(run_id).mkdir(parents=True)
+        repo_path = str(Path(repo).resolve())
+        run = Run(
+            id=run_id, request=request, repo=repo_path,
+            project=project or Path(repo_path).name, branch=f"factory/{run_id.lower()}",
+        )
+        self.save(run)
+        return run
+
+    def save(self, run: Run) -> None:
+        run.updated_at = now_iso()
+        path = self.run_dir(run.id) / "run.json"
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(run.to_dict(), indent=2))
+        tmp.replace(path)
+
+    def load(self, run_id: str) -> Run | None:
+        path = self.run_dir(run_id) / "run.json"
+        if not path.exists():
+            return None
+        return Run(**json.loads(path.read_text()))
+
+    def list(self) -> list[Run]:
+        runs = [self.load(p.name) for p in sorted(self.root.glob("RUN-*"))]
+        return sorted((r for r in runs if r), key=lambda r: r.created_at, reverse=True)
+
+    def events(self, run_id: str, limit: int = 500) -> list[dict]:
+        path = self.run_dir(run_id) / "events.jsonl"
+        if not path.exists():
+            return []
+        lines = path.read_text().splitlines()[-limit:]
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+class Recorder:
+    """Appends one JSON line per event. The judges' run recorder can read the same file."""
+
+    def __init__(self, store: RunStore, run_id: str):
+        self.path = store.run_dir(run_id) / "events.jsonl"
+
+    def event(self, kind: str, **data) -> None:
+        record = {"ts": now_iso(), "type": kind, **data}
+        with self.path.open("a") as fh:
+            fh.write(json.dumps(record, default=str) + "\n")
