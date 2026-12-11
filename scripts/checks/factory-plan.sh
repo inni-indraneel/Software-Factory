@@ -3,7 +3,7 @@
 # gc.var.workdir and runs the Python check. Exit: 0 pass, 1 fail, 75 infrastructure.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for d in "$HERE/../../../scripts/factory" "${GC_CITY_PATH:-}/scripts/factory" "${GC_PACK_DIR:-}/scripts/factory"; do
+for d in "$HERE/../factory" "${GC_CITY_PATH:-}/scripts/factory"; do
   if [ -f "$d/gates.py" ]; then exec python3 "$d/checks.py" plan; fi
 done
 echo "factory-plan: cannot find scripts/factory (HERE=$HERE GC_CITY_PATH=${GC_CITY_PATH:-})" >&2

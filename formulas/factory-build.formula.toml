@@ -46,7 +46,7 @@ default = "backend"
 [[steps]]
 id = "plan"
 title = "Plan the change"
-metadata = { "gc.run_target" = "planner" }
+metadata = { "gc.run_target" = "factory.planner" }
 description_file = "../assets/workflows/factory/plan.md"
 
 [steps.check]
@@ -54,7 +54,7 @@ max_attempts = 3
 
 [steps.check.check]
 mode = "exec"
-path = "assets/scripts/checks/factory-plan.sh"
+path = ".gc/scripts/checks/factory-plan.sh"
 timeout = "5m"
 
 [[steps]]
@@ -62,7 +62,7 @@ id = "bootstrap-tests"
 title = "Set up a test framework"
 needs = ["plan"]
 condition = "{{has_tests}} == false"
-metadata = { "gc.run_target" = "qa" }
+metadata = { "gc.run_target" = "factory.qa" }
 description_file = "../assets/workflows/factory/bootstrap-tests.md"
 
 [steps.check]
@@ -70,14 +70,14 @@ max_attempts = 3
 
 [steps.check.check]
 mode = "exec"
-path = "assets/scripts/checks/factory-bootstrap.sh"
+path = ".gc/scripts/checks/factory-bootstrap.sh"
 timeout = "30m"
 
 [[steps]]
 id = "implement"
 title = "Implement under gates"
 needs = ["plan", "bootstrap-tests"]
-metadata = { "gc.run_target" = "{{developer}}" }
+metadata = { "gc.run_target" = "factory.{{developer}}" }
 description_file = "../assets/workflows/factory/implement.md"
 
 [steps.check]
@@ -85,14 +85,14 @@ max_attempts = 5
 
 [steps.check.check]
 mode = "exec"
-path = "assets/scripts/checks/factory-gates.sh"
+path = ".gc/scripts/checks/factory-gates.sh"
 timeout = "45m"
 
 [[steps]]
 id = "review"
 title = "Independent review with fix loop"
 needs = ["implement"]
-metadata = { "gc.run_target" = "reviewer" }
+metadata = { "gc.run_target" = "factory.reviewer" }
 expand = "factory-review-loop"
 expand_vars = { developer = "{{developer}}", workdir = "{{workdir}}" }
 description_file = "../assets/workflows/factory/review.md"
@@ -101,7 +101,7 @@ description_file = "../assets/workflows/factory/review.md"
 id = "finalize"
 title = "Write the final report"
 needs = ["review"]
-metadata = { "gc.run_target" = "reviewer" }
+metadata = { "gc.run_target" = "factory.reviewer" }
 description_file = "../assets/workflows/factory/finalize.md"
 
 [steps.check]
@@ -109,5 +109,5 @@ max_attempts = 2
 
 [steps.check.check]
 mode = "exec"
-path = "assets/scripts/checks/factory-finalize.sh"
+path = ".gc/scripts/checks/factory-finalize.sh"
 timeout = "5m"

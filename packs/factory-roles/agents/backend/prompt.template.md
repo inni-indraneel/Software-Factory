@@ -1,4 +1,4 @@
-{{ template "gc-role-worker" . }}
+{{ template "factory-worker" . }}
 
 {{ template "factory-rules" . }}
 

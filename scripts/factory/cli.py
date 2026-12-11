@@ -99,7 +99,7 @@ def prepare_workspace(source: str, work: Path, cfg: dict) -> str:
     exclude = work / ".git" / "info" / "exclude"
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a") as fh:
-        fh.write("\n.factory/\n")
+        fh.write("\n.factory/\n.opencode/\n.gc/\n__pycache__/\n*.egg-info/\nnode_modules/\n")  # run state, Gas City, build output
     git(work, "add", "-A")
     if git(work, "status", "--porcelain").strip() or not git(work, "rev-parse", "--verify", "HEAD", check=False).strip():
         git(work, "commit", "-q", "--allow-empty", "-m", "factory: import source")
@@ -153,7 +153,7 @@ def cmd_run(args) -> int:
         has_tests = "true" if prof.get("has_tests") else "false"
 
     rig = f"factory-{run_id}"
-    sling = ["gc", "sling", f"{rig}/planner", "factory-build", "--formula",
+    sling = ["gc", "sling", f"{rig}/factory.planner", "factory-build", "--formula",
              "--title", f"{run_id}: {request.strip().splitlines()[0][:60]}",
              "--var", f"workdir={work}", "--var", f"run_id={run_id}", "--var", f"request_type={rtype}",
              "--var", f"has_tests={has_tests}", "--var", f"developer={developer}"]
@@ -164,6 +164,14 @@ def cmd_run(args) -> int:
               "\n ", " ".join(sling))
         return 0
     subprocess.run(["gc", "rig", "add", str(work), "--name", rig], cwd=CITY, check=True)
+    # `gc rig add` runs `bd init`, which commits Gas City's tracking files on the run branch.
+    # Gates compare against the commit after that; source_commit is the user's original code.
+    run_cfg["source_commit"] = base
+    git(work, "add", "-A", "--", ".gitignore", ".beads")
+    if git(work, "diff", "--cached", "--name-only").strip():
+        git(work, "commit", "-q", "-m", "factory: Gas City rig setup")
+    run_cfg["base_commit"] = git(work, "rev-parse", "HEAD").strip()
+    save_json(fdir / "run.json", run_cfg)
     rc = subprocess.run(sling, cwd=CITY).returncode
     if rc == 0:
         run_cfg["started"] = True

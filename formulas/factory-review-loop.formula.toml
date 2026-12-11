@@ -20,7 +20,7 @@ default = ""
 [[template]]
 id = "{target}.review-loop"
 title = "Review until approved and gates pass"
-metadata = { "gc.run_target" = "reviewer" }
+metadata = { "gc.run_target" = "factory.reviewer" }
 description_file = "../assets/workflows/factory-review-loop/review-loop.md"
 
 [template.check]
@@ -28,25 +28,25 @@ max_attempts = 5
 
 [template.check.check]
 mode = "exec"
-path = "assets/scripts/checks/factory-review.sh"
+path = ".gc/scripts/checks/factory-review.sh"
 timeout = "45m"
 
 [[template.children]]
 id = "{target}.review"
 title = "Independent review"
-metadata = { "gc.run_target" = "reviewer" }
+metadata = { "gc.run_target" = "factory.reviewer" }
 description_file = "../assets/workflows/factory-review-loop/review.md"
 
 [[template.children]]
 id = "{target}.apply-findings"
 title = "Apply review findings"
 needs = ["{target}.review"]
-metadata = { "gc.run_target" = "{developer}", "gc.continuation_group" = "factory-review-fixes" }
+metadata = { "gc.run_target" = "factory.{developer}", "gc.continuation_group" = "factory-review-fixes" }
 description_file = "../assets/workflows/factory-review-loop/apply-findings.md"
 
 [[template]]
 id = "{target}"
 title = "Close the review stage"
 needs = ["{target}.review-loop"]
-metadata = { "gc.run_target" = "reviewer" }
+metadata = { "gc.run_target" = "factory.reviewer" }
 description_file = "../assets/workflows/factory-review-loop/close.md"

@@ -49,7 +49,7 @@ def changed_files(wd: Path, base: str) -> dict[str, str]:
             out[parts[-1]] = parts[0][0]
     for path in git(wd, "ls-files", "--others", "--exclude-standard").splitlines():
         out[path] = "A"
-    return {p: s for p, s in out.items() if not p.startswith(".factory/")}
+    return {p: s for p, s in out.items() if not p.startswith((".factory/", ".opencode/", ".beads/", ".gc/"))}
 
 
 def changed_lines(wd: Path, base: str, files: dict[str, str]) -> dict[str, set[int] | None]:
