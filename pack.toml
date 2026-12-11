@@ -13,6 +13,8 @@ version = "sha:5618ef7125124542c1765d6cfe50dfcd975b126a"
 source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity"
 version = "sha:3b3b89f2011e06d84459aa7bea1552382f13930a"
 
-[[named_session]]
-template = "mayor"
-mode = "always"
+# The factory starts work itself with `gc sling`, so Gas City's interactive mayor is not kept
+# running (it would make model calls while idle). Re-add this block to chat with a mayor:
+# [[named_session]]
+# template = "mayor"
+# mode = "always"

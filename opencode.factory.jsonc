@@ -3,7 +3,8 @@
   // Your personal ~/.config/opencode/opencode.jsonc is not changed.
   "$schema": "https://opencode.ai/config.json",
   // One model setup per run: every role uses this model.
-  "model": "anthropic/claude-opus-5-5",
+  // Free hosted model via opencode Zen; switch to "anthropic/claude-opus-5-5" for Claude.
+  "model": "opencode/deepseek-v4.1-flash-free",
   // Agents run unattended, so they must never stop at an approval prompt.
   // The run workspace is the boundary; VM isolation comes later.
   "permission": {
