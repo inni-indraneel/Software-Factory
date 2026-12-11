@@ -1,0 +1,113 @@
+description = """
+Software factory pipeline for one request: plan, bootstrap tests when the
+project has none, implement under script gates, independent review with a
+fix loop, then a final report on the run branch.
+
+Launch inputs:
+- workdir: {{workdir}}
+- run_id: {{run_id}}
+- request_type: {{request_type}}
+- has_tests: {{has_tests}}
+- developer: {{developer}}
+
+Started by `factory run`, which has already done intake, prepared the
+workspace and branch, and profiled the stack into .factory/profile.json.
+"""
+formula = "factory-build"
+version = 1
+contract = "graph.v2"
+target_required = true
+
+[catalog]
+name = "factory-build"
+description = "Autonomous factory run: plan, test bootstrap, gated implementation, review loop, report."
+
+[vars]
+[vars.workdir]
+description = "Absolute path of the run's git workspace."
+required = true
+
+[vars.run_id]
+description = "Factory run id."
+required = true
+
+[vars.request_type]
+description = "feature, bugfix, refactor, poc or new-project."
+default = "feature"
+
+[vars.has_tests]
+description = "true when the profiler found a working test setup."
+default = "true"
+
+[vars.developer]
+description = "Agent that implements single-lane work: backend or frontend."
+default = "backend"
+
+[[steps]]
+id = "plan"
+title = "Plan the change"
+metadata = { "gc.run_target" = "planner" }
+description_file = "../assets/workflows/factory/plan.md"
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "assets/scripts/checks/factory-plan.sh"
+timeout = "5m"
+
+[[steps]]
+id = "bootstrap-tests"
+title = "Set up a test framework"
+needs = ["plan"]
+condition = "{{has_tests}} == false"
+metadata = { "gc.run_target" = "qa" }
+description_file = "../assets/workflows/factory/bootstrap-tests.md"
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "assets/scripts/checks/factory-bootstrap.sh"
+timeout = "30m"
+
+[[steps]]
+id = "implement"
+title = "Implement under gates"
+needs = ["plan", "bootstrap-tests"]
+metadata = { "gc.run_target" = "{{developer}}" }
+description_file = "../assets/workflows/factory/implement.md"
+
+[steps.check]
+max_attempts = 5
+
+[steps.check.check]
+mode = "exec"
+path = "assets/scripts/checks/factory-gates.sh"
+timeout = "45m"
+
+[[steps]]
+id = "review"
+title = "Independent review with fix loop"
+needs = ["implement"]
+metadata = { "gc.run_target" = "reviewer" }
+expand = "factory-review-loop"
+expand_vars = { developer = "{{developer}}", workdir = "{{workdir}}" }
+description_file = "../assets/workflows/factory/review.md"
+
+[[steps]]
+id = "finalize"
+title = "Write the final report"
+needs = ["review"]
+metadata = { "gc.run_target" = "reviewer" }
+description_file = "../assets/workflows/factory/finalize.md"
+
+[steps.check]
+max_attempts = 2
+
+[steps.check.check]
+mode = "exec"
+path = "assets/scripts/checks/factory-finalize.sh"
+timeout = "5m"

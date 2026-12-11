@@ -1,0 +1,23 @@
+# Gas City
+.gc/
+.beads/*
+!.beads/identity.toml
+hooks/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# Software factory
+runs/
+__pycache__/
+*.pyc
+
+# Gas City / bd runtime state (regenerated)
+.cache/
+.config/
+.dolt-backup/
+.opencode/

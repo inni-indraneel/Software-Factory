@@ -1,0 +1,2 @@
+description = "Factory architect and planner: classifies the request, splits it into tasks, writes acceptance criteria and the API contract"
+scope = "rig"

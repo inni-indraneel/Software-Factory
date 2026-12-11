@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Entry point for the software factory CLI.
+exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/factory/cli.py" "$@"

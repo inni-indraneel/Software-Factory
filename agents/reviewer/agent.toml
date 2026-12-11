@@ -1,0 +1,2 @@
+description = "Factory reviewer: independent check of the diff against the request and acceptance criteria"
+scope = "rig"

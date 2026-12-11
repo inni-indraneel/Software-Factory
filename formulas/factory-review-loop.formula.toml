@@ -1,0 +1,52 @@
+description = """
+Factory review expansion: an independent reviewer writes a verdict, the
+developer applies the findings, and the loop repeats until the reviewer
+approves and the gates still pass, at most 5 times.
+"""
+formula = "factory-review-loop"
+type = "expansion"
+version = 1
+contract = "graph.v2"
+
+[vars]
+[vars.developer]
+description = "Agent that applies review findings."
+default = "backend"
+
+[vars.workdir]
+description = "Absolute path of the run's git workspace."
+default = ""
+
+[[template]]
+id = "{target}.review-loop"
+title = "Review until approved and gates pass"
+metadata = { "gc.run_target" = "reviewer" }
+description_file = "../assets/workflows/factory-review-loop/review-loop.md"
+
+[template.check]
+max_attempts = 5
+
+[template.check.check]
+mode = "exec"
+path = "assets/scripts/checks/factory-review.sh"
+timeout = "45m"
+
+[[template.children]]
+id = "{target}.review"
+title = "Independent review"
+metadata = { "gc.run_target" = "reviewer" }
+description_file = "../assets/workflows/factory-review-loop/review.md"
+
+[[template.children]]
+id = "{target}.apply-findings"
+title = "Apply review findings"
+needs = ["{target}.review"]
+metadata = { "gc.run_target" = "{developer}", "gc.continuation_group" = "factory-review-fixes" }
+description_file = "../assets/workflows/factory-review-loop/apply-findings.md"
+
+[[template]]
+id = "{target}"
+title = "Close the review stage"
+needs = ["{target}.review-loop"]
+metadata = { "gc.run_target" = "reviewer" }
+description_file = "../assets/workflows/factory-review-loop/close.md"
