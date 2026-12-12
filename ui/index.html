@@ -509,6 +509,24 @@ function pageSettings() {
     <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
 }
 
+function modelLabel(m) {
+  if (!m) return "";
+  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : "";
+  return `<b>${esc(m.split("/").slice(1).join("/") || m)}</b>${where ? ` <span class="pill">${where}</span>` : ""}`;
+}
+function modelInfo(r, events) {
+  const parts = [];
+  if (r.status === "running" || r.status === "queued") {
+    // The model of the call in progress; older servers don't log it, so fall back to the toggle.
+    const started = [...(events || [])].reverse().find(e => e.type === "agent_start");
+    const now = (started && started.model) || (settings && settings.current_model);
+    if (now) parts.push(`${r.status === "queued" ? "Will use" : "Now"}: ${modelLabel(now)}${started && started.model ? "" : ' <span class="hint">(current toggle)</span>'}`);
+  }
+  const used = Object.entries((r.usage && r.usage.by_model) || {});
+  used.forEach(([m, p]) => parts.push(`${modelLabel(m)} · ${p.calls} call${p.calls === 1 ? "" : "s"} · ${fmt(p.tokens_in)} in / ${fmt(p.tokens_out)} out`));
+  if (!parts.length) return r.usage && r.usage.agent_calls ? '<span class="hint">Not recorded (run is older than per-model tracking)</span>' : "-";
+  return parts.join("<br>");
+}
 async function renderDrawer() {
   let r = runs.find(x => x.id === openId);
   if (!r) return;
@@ -524,7 +542,7 @@ async function renderDrawer() {
   }).join("") || '<div class="empty">No gates run yet</div>';
   const review = r.review ? `<div class="gate ${r.review.verdict === "pass" ? "pass" : r.review.verdict === "fail" ? "fail" : "warn"}"><b>${esc(r.review.verdict.toUpperCase())}</b>${(r.review.issues || []).map(i => "\n· " + esc(i)).join("")}</div>` : '<div class="empty">Not reviewed yet</div>';
   const plan = r.plan ? `<div class="gate">${esc(r.plan.summary)}${(r.plan.acceptance_criteria || []).map(a => "\n✓ " + esc(a)).join("")}</div>` : '<div class="empty">No plan yet</div>';
-  const evs = events.slice(-40).reverse().map(e => `<div class="ev"><span class="t">${esc((e.ts || "").slice(11, 19))}</span> ${esc(e.type)}${e.stage ? " · " + esc(e.stage) : ""}${e.role ? " · " + esc(e.role) : ""}${e.duration_s != null ? " · " + e.duration_s + "s" : ""}${e.tokens_in != null ? " · " + fmt(e.tokens_in + e.tokens_out) + " tok" : ""}${e.error ? " · " + esc(e.error) : ""}</div>`).join("");
+  const evs = events.slice(-40).reverse().map(e => `<div class="ev"><span class="t">${esc((e.ts || "").slice(11, 19))}</span> ${esc(e.type)}${e.stage ? " · " + esc(e.stage) : ""}${e.role ? " · " + esc(e.role) : ""}${e.model ? " · " + esc(e.model) : ""}${e.duration_s != null ? " · " + e.duration_s + "s" : ""}${e.tokens_in != null ? " · " + fmt(e.tokens_in + e.tokens_out) + " tok" : ""}${e.error ? " · " + esc(e.error) : ""}</div>`).join("");
   document.getElementById("d-body").innerHTML = `
     <dl class="kv">
       <dt>Status</dt><dd>${esc(r.status)} · ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}</dd>
@@ -533,6 +551,7 @@ async function renderDrawer() {
       <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
+      <dt>Model</dt><dd>${modelInfo(r, events)}</dd>
       ${r.error ? `<dt>Error</dt><dd style="color:var(--blocked)">${esc(r.error)}</dd>` : ""}
     </dl>
     <h4>Plan</h4>${plan}

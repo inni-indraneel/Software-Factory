@@ -42,8 +42,9 @@ class Pipeline:
 
     def _agent(self, run: Run, rec: Recorder, role: str, prompt: str, workdir: Path,
                session_id: str | None = None) -> AgentResult:
+        model_fn = getattr(self.runner, "model_fn", None)
         rec.event("agent_start", role=role, attempt=run.attempt, prompt_chars=len(prompt),
-                  followup=bool(session_id))
+                  followup=bool(session_id), model=model_fn() if callable(model_fn) else None)
         self._report("agent", True)
         try:
             result = self.runner.run(role, prompt, workdir, session_id=session_id)

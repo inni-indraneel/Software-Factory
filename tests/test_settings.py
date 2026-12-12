@@ -125,3 +125,15 @@ def test_secrets_gate_catches_event_tokens():
     for token in (FAKE_LLM, FAKE_FT):
         result = gates.secrets_gate(f'+API_KEY = "{token}"\n', DEFAULT_SECRET_PATTERNS)
         assert not result.passed
+
+
+def test_agent_start_records_the_model(config, target_repo):
+    class ToggleRunner(FakeRunner):
+        model_fn = staticmethod(lambda: "therixai/m-remote")
+
+    store = RunStore(config.runs_dir)
+    runner = ToggleRunner(planner=plan_ok, tester=write_tests, implementer=implement_ok,
+                          reviewer=review_pass)
+    run = Pipeline(store, config, runner).execute(store.create("Add mul", str(target_repo)))
+    starts = [e for e in store.events(run.id) if e["type"] == "agent_start"]
+    assert starts and all(e["model"] == "therixai/m-remote" for e in starts)
