@@ -187,22 +187,105 @@ def push_branch(workdir: Path, branch: str, askpass: Path, username: str, token:
         raise _clean_error(exc, token) from None
 
 
-PROBLEM_FILES = [
+class ProblemStatementError(RepoError):
+    """The repo's problem statement is missing, ambiguous or unreadable."""
+
+
+# Text problem statements, in order of preference. README.md is only a last resort.
+PROBLEM_TEXT_FILES = [
     "PROBLEM_STATEMENT.md", "PROBLEM.md", "problem_statement.md", "problem-statement.md",
-    "problem.md", "docs/PROBLEM_STATEMENT.md", "docs/problem_statement.md", "docs/PROBLEM.md",
-    "docs/problem.md", "README.md",
+    "problem.md", "PROBLEM_STATEMENT.txt", "problem_statement.txt", "problem.txt",
+    "docs/PROBLEM_STATEMENT.md", "docs/problem_statement.md", "docs/PROBLEM.md",
+    "docs/problem.md",
 ]
+# A PDF whose name contains one of these is taken as the problem statement.
+PDF_NAME_HINTS = ("problem", "statement", "requirement", "spec", "brief", "assignment", "task")
+SEARCH_DIRS = (".", "docs")
+
+
+def extract_pdf_text(path: Path) -> str:
+    """Text of every page of a PDF, page by page. Raises ProblemStatementError."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise ProblemStatementError(
+            "Reading a PDF problem statement needs the pypdf package (pip install pypdf)."
+        ) from None
+    try:
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            reader.decrypt("")  # many "protected" PDFs open with an empty password
+        pages = [(page.extract_text() or "").strip() for page in reader.pages]
+    except Exception as exc:  # noqa: BLE001 - pypdf raises many types on malformed files
+        raise ProblemStatementError(f"Could not read {path.name}: {exc}") from None
+    text = "\n\n".join(f"[page {n}]\n{t}" for n, t in enumerate(pages, 1) if t)
+    if not text.strip():
+        raise ProblemStatementError(
+            f"{path.name} has no extractable text; it is probably a scanned image, and OCR is "
+            "not supported. Add a text or Markdown copy of the problem statement to the repo."
+        )
+    return text
+
+
+def read_document(path: Path) -> str:
+    """Text of a problem statement file. PDFs are extracted; other binary files are refused."""
+    if path.suffix.lower() == ".pdf":
+        return extract_pdf_text(path)
+    data = path.read_bytes()
+    if b"\0" in data[:8192]:
+        raise ProblemStatementError(f"{path.name} is a binary file, not a readable problem statement.")
+    return data.decode("utf-8", errors="replace")
+
+
+def _pdf_candidates(workdir: Path) -> list[Path]:
+    pdfs: list[Path] = []
+    for d in SEARCH_DIRS:
+        base = workdir / d
+        if base.is_dir():
+            pdfs += sorted(p for p in base.iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
+    named = [p for p in pdfs if any(h in p.stem.lower() for h in PDF_NAME_HINTS)]
+    if named:
+        return named
+    if len(pdfs) > 1:
+        names = ", ".join(str(p.relative_to(workdir)) for p in pdfs)
+        raise ProblemStatementError(
+            f"Found several PDFs ({names}) and none is named like a problem statement. "
+            "Set the problem statement file on the project."
+        )
+    return pdfs
+
+
+def _clip(text: str, max_chars: int) -> str:
+    text = text.strip()
+    if len(text) > max_chars:
+        text = text[:max_chars] + "\n\n[problem statement truncated]"
+    return text
 
 
 def find_problem_statement(workdir: Path, preferred: str | None = None,
-                           max_chars: int = 12000) -> tuple[str, str] | None:
-    """Return (path, text) of the repo's problem statement, or None."""
-    for rel in ([preferred] if preferred else []) + PROBLEM_FILES:
-        path = workdir / rel
+                           max_chars: int = 20000) -> tuple[str, str] | None:
+    """Return (path, text) of the repo's problem statement, Markdown, text or PDF.
+
+    Order: the project's configured file; standard text names; a PDF named like a problem
+    statement (or the only PDF); README.md. Returns None if there is nothing at all, and
+    raises ProblemStatementError if the statement exists but can't be used.
+    """
+    if preferred:
+        path = workdir / preferred
+        if not path.is_file():
+            raise ProblemStatementError(f"The problem statement file {preferred} is not in the repo.")
+        text = read_document(path)
+        if not text.strip():
+            raise ProblemStatementError(f"The problem statement file {preferred} is empty.")
+        return preferred, _clip(text, max_chars)
+
+    candidates = [workdir / f for f in PROBLEM_TEXT_FILES] + _pdf_candidates(workdir)
+    for path in candidates:
         if path.is_file():
-            text = path.read_text(errors="replace").strip()
-            if text:
-                if len(text) > max_chars:
-                    text = text[:max_chars] + "\n\n[problem statement truncated]"
-                return rel, text
+            text = read_document(path)  # an unreadable PDF is an error, not a silent skip
+            if text.strip():
+                return str(path.relative_to(workdir)), _clip(text, max_chars)
+    readme = workdir / "README.md"
+    if readme.is_file() and readme.read_text(errors="replace").strip():
+        return "README.md", _clip(read_document(readme), max_chars)
     return None

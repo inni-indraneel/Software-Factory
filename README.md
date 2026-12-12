@@ -48,6 +48,23 @@ Or run one request in the foreground:
 
 `factory status` lists runs. Each run keeps `runs/RUN-NNN/run.json` (state), `events.jsonl` (every stage, agent call, token count and gate result) and `report.md`.
 
+## Projects (build from a git repo)
+
+Add a project on the board (**+** next to Projects) with the repo's `https://` URL, a username and an access token with read and write access. The factory checks it can reach the repo before saving. Press ▶ on the project, or pick it in **New run**, to start a build.
+
+A project run clones the repo, reads its problem statement, builds it through the pipeline above, then commits and pushes a `factory/run-NNN` branch to the repo (never `main`).
+
+The problem statement is found in this order:
+
+1. The file set on the project, if any (Markdown, text or PDF).
+2. `PROBLEM_STATEMENT.md`, `PROBLEM.md`, `problem_statement.md` or `.txt` variants, in the repo root or `docs/`.
+3. A PDF in the root or `docs/` whose name contains problem, statement, requirement, spec, brief, assignment or task; otherwise the only PDF there.
+4. `README.md`.
+
+PDF text is extracted with `pypdf`, page by page. A scanned PDF with no text layer fails with a clear message (no OCR), and an unreadable PDF never falls back to the README silently.
+
+The token is stored only in `runs/projects.json` (mode 600, gitignored). It is never returned by the API, written into a clone's git config, logged, or given to the agents.
+
 ## API
 
 | Method | Path | |
@@ -56,6 +73,10 @@ Or run one request in the foreground:
 | GET | `/api/runs` | All runs |
 | GET | `/api/runs/{id}` | One run with its events |
 | GET | `/api/runs/{id}/report` | The run report (Markdown) |
+| GET | `/api/projects` | Projects (without tokens) |
+| POST | `/api/projects` | `{"name", "git_url", "username", "token", "problem_path"?, "test_command"?}` |
+| DELETE | `/api/projects/{id}` | Remove a project and its stored token |
+| POST | `/api/projects/{id}/runs` | `{"request": ""}` builds the problem statement; a request builds that instead |
 
 ## Tests
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from . import gates as G
@@ -202,13 +203,18 @@ class Pipeline:
                                 preferred: str | None) -> None:
         found = repo.find_problem_statement(work, preferred)
         if not found:
-            where = preferred or "PROBLEM_STATEMENT.md, PROBLEM.md or README.md"
-            raise repo.RepoError(f"No problem statement found in the repo (looked for {where}).")
+            raise repo.ProblemStatementError(
+                "No problem statement found in the repo. Looked for PROBLEM_STATEMENT.md, "
+                "PROBLEM.md, a PDF named like problem/statement/requirements, and README.md. "
+                "Set the problem statement file on the project."
+            )
         path, text = found
         run.problem_path = path
         run.title = problem_title(text, path)
+        source = (f"text extracted from `{path}` (a PDF; do not try to open the PDF yourself)"
+                  if path.lower().endswith(".pdf") else f"`{path}`")
         run.request = (
-            f"Build what the problem statement in `{path}` asks for, as a complete, working "
+            f"Build what the problem statement in {source} asks for, as a complete, working "
             f"project in this repository, with automated tests.\n\n--- {path} ---\n{text}"
         )
         self.store.save(run)
@@ -216,12 +222,12 @@ class Pipeline:
 
 
 def problem_title(text: str, path: str) -> str:
-    for line in text.splitlines():
-        line = line.strip()
+    lines = [ln.strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not re.fullmatch(r"\[page \d+\]", ln)]
+    for line in lines:
         if line.startswith("#"):
             return line.lstrip("#").strip()[:120] or path
-    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), path)
-    return first[:120]
+    return (lines[0] if lines else path)[:120]
 
 
 def commit_message(run: Run) -> str:
