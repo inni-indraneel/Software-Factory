@@ -20,6 +20,8 @@ request; it plans, implements under script gates, reviews, and reports on a bran
 
 ## Use
 
+**New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** (prerequisites for macOS, Ubuntu and Windows/WSL2, model setup, giving it a task).
+
 After cloning, run `bin/setup` once (fixes machine paths, checks tools). Full setup and run steps: [docs/RUNBOOK.md](docs/RUNBOOK.md). Design: [docs/design/](docs/design/).
 
 ```bash
