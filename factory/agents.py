@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from . import procs
 from .config import Config
 
 # Only one agent talks to the model at a time (local Ollama serves one request well).
@@ -29,6 +29,7 @@ class AgentResult:
     tool_calls: int = 0
     error: str | None = None
     session_id: str | None = None
+    model: str | None = None
 
 
 class AgentRunner(Protocol):
@@ -77,56 +78,78 @@ def parse_opencode_events(stdout: str) -> tuple[str, int, int, int]:
     return "\n".join(texts).strip(), tokens_in, tokens_out, tool_calls
 
 
+REMOTE_KEY_ENV = "THERIXAI_API_KEY"
+
+
+def write_runtime_opencode_config(config: Config) -> Path:
+    """The factory's opencode config plus the remote provider. The API key stays out of
+    the file: opencode reads it from REMOTE_KEY_ENV at call time."""
+    base = json.loads(Path(config.opencode_config).read_text())
+    if not config.llm_token:
+        return Path(config.opencode_config)
+    providers = base.setdefault("provider", {})
+    providers["therixai"] = {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "TherixAI",
+        "options": {"baseURL": config.llm_base_url, "apiKey": "{env:" + REMOTE_KEY_ENV + "}"},
+        "models": {config.llm_model: {"name": config.llm_model, "tools": True}},
+    }
+    path = Path(config.runs_dir).resolve() / "opencode.runtime.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(base, indent=2))
+    return path
+
+
 class OpencodeRunner:
     """Runs one agent turn with `opencode run` in the run's workspace."""
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, model_fn=None):
         self.config = config
+        self.model_fn = model_fn or (lambda: config.model)
+        self.opencode_config = write_runtime_opencode_config(config)
 
-    def command(self, prompt: str, session_id: str | None = None) -> list[str]:
+    def command(self, prompt: str, session_id: str | None = None,
+                model: str | None = None) -> list[str]:
         cmd = [self.config.opencode_bin, "run", "--format", "json", "--pure",
-               "-m", self.config.model]
+               "-m", model or self.config.model]
         if session_id:
             cmd += ["--session", session_id]
         return [*cmd, prompt]
 
+    def env_for(self, model: str) -> dict[str, str]:
+        env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config))
+        env.pop(REMOTE_KEY_ENV, None)  # agents on the local model never see the remote key
+        if model.startswith("therixai/") and self.config.llm_token:
+            env[REMOTE_KEY_ENV] = self.config.llm_token
+        return env
+
     def run(self, role: str, prompt: str, workdir: Path,
             session_id: str | None = None) -> AgentResult:
-        env = dict(os.environ, OPENCODE_CONFIG=self.config.opencode_config)
+        model = self.model_fn()
+        env = self.env_for(model)
         with AGENT_LOCK:
             start = time.monotonic()
             try:
-                proc = subprocess.run(
-                    self.command(prompt, session_id),
-                    cwd=workdir,
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.config.step_timeout_s,
-                    check=False,
-                )
-            except subprocess.TimeoutExpired as exc:
-                out = _as_text(exc.stdout)
-                text, t_in, t_out, tools = parse_opencode_events(out)
-                return AgentResult(
-                    role, text, False, -1, time.monotonic() - start, t_in, t_out, tools,
-                    error=f"timed out after {self.config.step_timeout_s}s",
-                    session_id=session_id_from_events(out) or session_id,
-                )
+                proc = procs.run(self.command(prompt, session_id, model), cwd=workdir, env=env,
+                                 timeout=self.config.step_timeout_s)
             except FileNotFoundError:
                 return AgentResult(
                     role, "", False, -1, 0.0,
-                    error=f"opencode binary not found: {self.config.opencode_bin}",
+                    error=f"opencode binary not found: {self.config.opencode_bin}", model=model,
                 )
             duration = time.monotonic() - start
         text, t_in, t_out, tools = parse_opencode_events(proc.stdout)
+        sid = session_id_from_events(proc.stdout) or session_id
+        if proc.timed_out:
+            return AgentResult(role, text, False, -1, duration, t_in, t_out, tools,
+                               error=f"timed out after {self.config.step_timeout_s}s",
+                               session_id=sid, model=model)
         error = None
         if proc.returncode != 0:
             error = (proc.stderr or "").strip()[-2000:] or f"exit code {proc.returncode}"
         return AgentResult(
             role, text, proc.returncode == 0, proc.returncode, duration, t_in, t_out, tools, error,
-            session_id=session_id_from_events(proc.stdout) or session_id,
+            session_id=sid, model=model,
         )
 
 

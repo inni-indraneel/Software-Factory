@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -90,7 +91,8 @@ def test_scope_gate_is_advisory():
 def test_detect_test_command(tmp_path):
     assert detect_test_command(tmp_path) is None
     (tmp_path / "pyproject.toml").write_text("")
-    assert detect_test_command(tmp_path) == "python -m pytest -q"
+    python = "python" if shutil.which("python") else "python3"
+    assert detect_test_command(tmp_path) == f"{python} -m pytest -q"
     (tmp_path / "package.json").write_text('{"scripts": {"test": "jest"}}')
     assert detect_test_command(tmp_path) == "npm test --silent"
 
@@ -105,6 +107,11 @@ def test_changed_files_skips_junk_but_keeps_real_files(target_repo):
     (target_repo / "node_modules" / "pkg").mkdir(parents=True)
     (target_repo / "node_modules" / "pkg" / "index.js").write_text("")
     (target_repo / ".DS_Store").write_bytes(b"\0")
+    (target_repo / "coverage" / "lcov-report").mkdir(parents=True)
+    (target_repo / "coverage" / "clover.xml").write_text("<coverage/>")
+    (target_repo / "coverage" / "lcov-report" / "index.html").write_text("<html/>")
+    (target_repo / "htmlcov").mkdir()
+    (target_repo / "htmlcov" / "index.html").write_text("<html/>")
     (target_repo / "new_module.py").write_text("X = 1\n")
     (target_repo / "calc.py").write_text("def add(a, b):\n    return b + a\n")
 

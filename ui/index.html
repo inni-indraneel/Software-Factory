@@ -55,6 +55,11 @@
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .meter { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .toggle .lbl { font-size: 12px; color: var(--muted); padding: 6px 4px 6px 10px; }
+  .toggle button { border: none; background: none; padding: 6px 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .toggle button.on { background: var(--accent); color: #fff; }
+  .toggle button:disabled { opacity: .45; cursor: not-allowed; }
   .meter.ok { color: #1d7a45; border-color: #bfe5cf; background: #f1fbf5; }
   .meter.bad { color: var(--blocked); border-color: #f3c2c4; background: #fff5f5; }
   .banner { font-size: 12px; color: #8a5a00; background: #fff6e0; border: 1px solid #f3dca3; border-radius: 8px; padding: 4px 10px; }
@@ -176,6 +181,11 @@
     <div class="title">▤ <span id="view-title">All runs</span> <span style="color:var(--muted);font-weight:400" id="board-count"></span></div>
     <span class="banner" id="demo-banner" hidden>Demo data: start <code>factory serve</code> for live runs</span>
     <div class="spacer"></div>
+    <div class="toggle" id="model-toggle" title="Which model the agents use">
+      <span class="lbl">Model</span>
+      <button type="button" data-mode="ollama">Ollama</button>
+      <button type="button" data-mode="therixai">TherixAI</button>
+    </div>
     <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
     <span class="meter" id="meter"></span>
     <button class="btn primary" id="new-run-btn">+ New run</button>
@@ -212,16 +222,21 @@
 
 <div class="modal-bg" id="modal">
   <form class="modal" id="new-run-form">
-    <h3>New run</h3>
+    <h3 id="run-modal-title">New run</h3>
     <label for="f-target">Build in</label>
     <select id="f-target"></select>
+    <div id="base-fields" hidden>
+      <label for="f-base">Build on</label>
+      <select id="f-base"></select>
+      <div class="hint" id="f-base-hint"></div>
+    </div>
     <div id="local-fields">
       <label for="f-repo">Repository path (local git repo)</label>
       <input id="f-repo" placeholder="/path/to/repo">
       <label for="f-project">Project label (optional)</label>
       <input id="f-project" placeholder="Defaults to the repo folder name">
     </div>
-    <label for="f-request">Feature request</label>
+    <label for="f-request" id="f-request-label">Feature request</label>
     <textarea id="f-request" placeholder="Describe the feature to build"></textarea>
     <div class="hint" id="f-request-hint" hidden>Leave empty to build what the repo's problem statement asks for.</div>
     <div class="err" id="f-err"></div>
@@ -248,6 +263,7 @@ let runs = [];
 let projects = [];
 let page = "runs";
 let health = null;
+let settings = null;
 const detailCache = {};  // run id -> run with events (finished runs are cached for good)
 const PAGE_TITLES = { inbox: "Inbox", agents: "Agents", gates: "Gates", auto: "Automation", help: "Help", settings: "Settings" };
 const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"];
@@ -297,7 +313,7 @@ function cardHTML(r) {
   return `<div class="card" data-id="${esc(r.id)}">
     <div class="top"><span class="prio ${prio(r)}"><i></i><i></i><i></i></span><span>${esc(r.id)}</span><span class="spacer"></span>${working}</div>
     <h3>${esc(title(r))}</h3>
-    <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
+    <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.kind === "change" ? '<span class="chip">✎ Change</span>' : ""}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
     <div class="foot"><span class="who" style="background:${ROLE_COLOR[role] || "#2b2b33"}">${esc(role[0])}</span><span>${esc(role)}</span><span class="spacer"></span><span>${fmt(r.usage.tokens_in + r.usage.tokens_out)} tok · Updated ${ago(r.updated_at)}</span></div>
     ${reason}</div>`;
 }
@@ -346,7 +362,7 @@ function render() {
   document.getElementById("projects").innerHTML = groups.map(g => `
     <div class="nav ${view === "project:" + g.key ? "active" : ""}" data-view="project:${esc(g.key)}" title="${esc(g.git || g.name)}">
       <span class="left">${g.project ? "⎇" : "▣"} <span class="trunc">${esc(g.name)}${g.git ? `<br><span class="git">${esc(host(g.git))}</span>` : ""}</span></span>
-      ${g.project ? `<span class="proj-actions"><button class="icon-btn" data-run-project="${esc(g.key)}" title="Build from the problem statement">▶</button><button class="icon-btn" data-delete-project="${esc(g.key)}" title="Remove project">✕</button></span>` : ""}
+      ${g.project ? `<span class="proj-actions"><button class="icon-btn" data-run-project="${esc(g.key)}" title="Build from the problem statement">▶</button>${changeSupported() ? `<button class="icon-btn" data-change-project="${esc(g.key)}" title="Add a change request">✎</button>` : ""}<button class="icon-btn" data-delete-project="${esc(g.key)}" title="Remove project">✕</button></span>` : ""}
       <span class="count">${g.runs.length}</span>
     </div>
     <div class="sub">${g.runs.slice(0, 6).map(runRow).join("")}</div>`).join("") || '<div class="empty">No projects yet. Use + to add a git repo.</div>';
@@ -469,6 +485,7 @@ function pageHelp() {
   return `<h2>Start a build</h2>
     <ol>
       <li><b>From a git repo:</b> click <b>+</b> next to Projects and add the repo's https URL, username and an access token with write access. Press ▶ on the project to build what its problem statement asks for.</li>
+      <li><b>A change request:</b> press ✎ on a project (or <i>Add a change request</i> on a shipped run) and describe the new requirement. It builds on the latest shipped factory branch, so earlier work is kept, and pushes a new branch.</li>
       <li><b>From a local repo:</b> click <b>+ New run</b>, choose <i>Local repository path</i> and describe the feature.</li>
     </ol>
     <h2>Problem statement</h2>
@@ -485,9 +502,11 @@ function pageSettings() {
   return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
     <table class="t">
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
-      <tr><td><code class="k">model</code></td><td>${esc(model)}</td><td>The model every agent uses, in opencode's provider/model form.</td></tr>
+      <tr><td>Model toggle</td><td>${settings ? `<b>${settings.model_mode === "therixai" ? "TherixAI" : "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
+      <tr><td><code class="k">model</code></td><td>${esc((settings && settings.models.ollama) || "-")}</td><td>The local Ollama model, in opencode's provider/model form.</td></tr>
+      <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
-      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 900).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
       <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
       <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
@@ -496,6 +515,24 @@ function pageSettings() {
     <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
 }
 
+function modelLabel(m) {
+  if (!m) return "";
+  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : "";
+  return `<b>${esc(m.split("/").slice(1).join("/") || m)}</b>${where ? ` <span class="pill">${where}</span>` : ""}`;
+}
+function modelInfo(r, events) {
+  const parts = [];
+  if (r.status === "running" || r.status === "queued") {
+    // The model of the call in progress; older servers don't log it, so fall back to the toggle.
+    const started = [...(events || [])].reverse().find(e => e.type === "agent_start");
+    const now = (started && started.model) || (settings && settings.current_model);
+    if (now) parts.push(`${r.status === "queued" ? "Will use" : "Now"}: ${modelLabel(now)}${started && started.model ? "" : ' <span class="hint">(current toggle)</span>'}`);
+  }
+  const used = Object.entries((r.usage && r.usage.by_model) || {});
+  used.forEach(([m, p]) => parts.push(`${modelLabel(m)} · ${p.calls} call${p.calls === 1 ? "" : "s"} · ${fmt(p.tokens_in)} in / ${fmt(p.tokens_out)} out`));
+  if (!parts.length) return r.usage && r.usage.agent_calls ? '<span class="hint">Not recorded (run is older than per-model tracking)</span>' : "-";
+  return parts.join("<br>");
+}
 async function renderDrawer() {
   let r = runs.find(x => x.id === openId);
   if (!r) return;
@@ -511,17 +548,21 @@ async function renderDrawer() {
   }).join("") || '<div class="empty">No gates run yet</div>';
   const review = r.review ? `<div class="gate ${r.review.verdict === "pass" ? "pass" : r.review.verdict === "fail" ? "fail" : "warn"}"><b>${esc(r.review.verdict.toUpperCase())}</b>${(r.review.issues || []).map(i => "\n· " + esc(i)).join("")}</div>` : '<div class="empty">Not reviewed yet</div>';
   const plan = r.plan ? `<div class="gate">${esc(r.plan.summary)}${(r.plan.acceptance_criteria || []).map(a => "\n✓ " + esc(a)).join("")}</div>` : '<div class="empty">No plan yet</div>';
-  const evs = events.slice(-40).reverse().map(e => `<div class="ev"><span class="t">${esc((e.ts || "").slice(11, 19))}</span> ${esc(e.type)}${e.stage ? " · " + esc(e.stage) : ""}${e.role ? " · " + esc(e.role) : ""}${e.duration_s != null ? " · " + e.duration_s + "s" : ""}${e.tokens_in != null ? " · " + fmt(e.tokens_in + e.tokens_out) + " tok" : ""}${e.error ? " · " + esc(e.error) : ""}</div>`).join("");
+  const evs = events.slice(-40).reverse().map(e => `<div class="ev"><span class="t">${esc((e.ts || "").slice(11, 19))}</span> ${esc(e.type)}${e.stage ? " · " + esc(e.stage) : ""}${e.role ? " · " + esc(e.role) : ""}${e.model ? " · " + esc(e.model) : ""}${e.duration_s != null ? " · " + e.duration_s + "s" : ""}${e.tokens_in != null ? " · " + fmt(e.tokens_in + e.tokens_out) + " tok" : ""}${e.error ? " · " + esc(e.error) : ""}</div>`).join("");
   document.getElementById("d-body").innerHTML = `
     <dl class="kv">
       <dt>Status</dt><dd>${esc(r.status)} · ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}</dd>
       <dt>Repo</dt><dd>${esc(r.repo)}</dd>
       ${r.problem_path ? `<dt>Problem</dt><dd>${esc(r.problem_path)}</dd>` : ""}
+      ${r.kind === "change" ? `<dt>Type</dt><dd>Change request</dd>` : ""}
+      ${r.project_id && (r.base_branch || r.base) ? `<dt>Builds on</dt><dd>${esc(r.base_branch || (r.base === "latest" ? "latest shipped work (resolved when it starts)" : r.base))}</dd>` : ""}
       <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
+      <dt>Model</dt><dd>${modelInfo(r, events)}</dd>
       ${r.error ? `<dt>Error</dt><dd style="color:var(--blocked)">${esc(r.error)}</dd>` : ""}
     </dl>
+    ${r.project_id && r.status === "done" && r.pushed && changeSupported() ? `<button class="btn" data-change-on="${esc(r.id)}" style="margin-bottom:8px">✎ Add a change request on this</button>` : ""}
     <h4>Plan</h4>${plan}
     <h4>Gates (last attempt)</h4>${gates}
     <h4>Review</h4>${review}
@@ -535,11 +576,41 @@ async function load() {
     if (r1.ok && r2.ok) { runs = await r1.json(); projects = await r2.json(); render(); }
   } catch (e) { /* server restarting; try again next tick */ }
 }
+async function loadSettings() {
+  if (!LIVE) return;
+  try { const res = await fetch("/api/settings"); if (res.ok) { settings = await res.json(); renderToggle(); } } catch (e) { /* retry later */ }
+}
+function renderToggle() {
+  const box = document.getElementById("model-toggle");
+  if (!LIVE || !settings) {
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; b.classList.toggle("on", b.dataset.mode === "ollama"); });
+    box.title = "Demo mode: start the server to switch models";
+    return;
+  }
+  box.querySelectorAll("button").forEach(b => {
+    const mode = b.dataset.mode;
+    b.classList.toggle("on", settings.model_mode === mode);
+    b.disabled = mode === "therixai" && !settings.therixai_ready;
+    b.title = mode === "therixai"
+      ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
+      : `${settings.models.ollama} on this machine`;
+  });
+  box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;
+}
+async function setModelMode(mode) {
+  if (!LIVE || !settings || settings.model_mode === mode) return;
+  const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model_mode: mode }) });
+  if (!res.ok) { alert(await errorText(res, "Could not switch the model.")); return; }
+  settings = await res.json(); renderToggle(); loadFloor();
+  if (page === "settings" || page === "agents") renderPage();
+}
 async function loadFloor() {
   if (!LIVE) return;
   const el = document.getElementById("floor");
   try {
+    const hadChange = changeSupported();
     health = await (await fetch("/api/health")).json();
+    if (changeSupported() !== hadChange) render();
     const f = health.floor || {};
     if (page === "auto" || page === "settings") renderPage();
     el.hidden = false;
@@ -558,16 +629,28 @@ async function errorText(res, fallback) {
   if (Array.isArray(err.detail)) return err.detail.map(d => d.msg).join("; ");
   return fallback;
 }
-async function startProjectRun(id, request) {
-  const res = await fetch(`/api/projects/${encodeURIComponent(id)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: request || "" }) });
+async function startProjectRun(id, request, base) {
+  const body = { request: request || "" };
+  if (base) body.base = base;
+  const res = await fetch(`/api/projects/${encodeURIComponent(id)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) { alert(await errorText(res, "Could not start the run.")); return false; }
   load(); return true;
 }
 
 document.addEventListener("click", async e => {
+  const modeBtn = e.target.closest("#model-toggle button[data-mode]");
+  if (modeBtn) { setModelMode(modeBtn.dataset.mode); return; }
   const rail = e.target.closest(".rail-item[data-page]");
   if (rail) { showPage(rail.dataset.page); return; }
   if (e.target.closest("a[data-open]")) e.preventDefault();
+  const changeBtn = e.target.closest("[data-change-project]");
+  if (changeBtn) { e.stopPropagation(); openRunModal(changeBtn.dataset.changeProject, { change: true, base: "latest" }); return; }
+  const changeOn = e.target.closest("[data-change-on]");
+  if (changeOn) {
+    const r = runs.find(x => x.id === changeOn.dataset.changeOn);
+    if (r) openRunModal(r.project_id, { change: true, base: r.branch });
+    return;
+  }
   const runBtn = e.target.closest("[data-run-project]");
   if (runBtn) { e.stopPropagation(); if (LIVE) startProjectRun(runBtn.dataset.runProject); return; }
   const delBtn = e.target.closest("[data-delete-project]");
@@ -592,21 +675,53 @@ document.addEventListener("click", async e => {
 document.getElementById("d-close").onclick = () => { openId = null; document.getElementById("drawer").classList.remove("open"); };
 const modal = document.getElementById("modal");
 const target = document.getElementById("f-target");
-function syncTarget() {
+const baseSel = document.getElementById("f-base");
+let changeMode = false;  // opened as "Change request"
+
+function changeSupported() { return !LIVE || ((health && health.features) || []).includes("change_requests"); }
+function shippedRuns(projectId) {
+  return runs.filter(r => r.project_id === projectId && r.status === "done" && r.pushed && r.branch)
+             .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+}
+function fillBase(projectId, preferred) {
+  const shipped = shippedRuns(projectId);
+  const busy = runs.some(r => r.project_id === projectId && (r.status === "running" || r.status === "queued"));
+  const opts = [];
+  opts.push(`<option value="latest">Latest shipped work${shipped.length ? ` (now ${esc(shipped[0].branch)})` : " (none yet: default branch)"}</option>`);
+  shipped.forEach(r => opts.push(`<option value="${esc(r.branch)}">${esc(r.branch)} · ${esc(title(r).slice(0, 50))}</option>`));
+  opts.push('<option value="default">Default branch (ignore earlier factory work)</option>');
+  baseSel.innerHTML = opts.join("");
+  baseSel.value = preferred && [...baseSel.options].some(o => o.value === preferred) ? preferred : (changeMode ? "latest" : "default");
+  document.getElementById("f-base-hint").textContent = busy
+    ? "A run on this project is still going. This one waits for it, and \"Latest shipped work\" then includes it if it ships."
+    : "The factory clones this branch, makes the change on a new factory/run-NNN branch and pushes it.";
+}
+function syncTarget(preferredBase) {
   const local = target.value === "__local";
   document.getElementById("local-fields").hidden = !local;
-  document.getElementById("f-request-hint").hidden = local;
-  document.getElementById("f-request").placeholder = local ? "Describe the feature to build" : "Optional: a specific feature. Empty = build the problem statement.";
+  document.getElementById("base-fields").hidden = local || !changeSupported();
+  if (!local && changeSupported()) fillBase(target.value, preferredBase);
+  const isChange = !local && changeSupported() && baseSel.value !== "default";
+  document.getElementById("run-modal-title").textContent = isChange ? "Change request" : "New run";
+  document.getElementById("f-request-label").textContent = isChange ? "What should change" : "Feature request";
+  document.getElementById("f-request-hint").hidden = local || isChange;
+  document.getElementById("f-request").placeholder = local ? "Describe the feature to build"
+    : isChange ? "Describe the new requirement or change, e.g. Add a delete button to each chat room"
+    : "Optional: a specific feature. Empty = build the problem statement.";
 }
-target.onchange = syncTarget;
-document.getElementById("new-run-btn").onclick = () => {
-  const current = view.startsWith("project:") ? view.slice(8) : null;
+target.onchange = () => syncTarget();
+baseSel.onchange = () => syncTarget(baseSel.value);
+function openRunModal(projectId, opts = {}) {
+  changeMode = !!opts.change;
+  const current = projectId || (view.startsWith("project:") ? view.slice(8) : null);
   target.innerHTML = projects.map(p => `<option value="${esc(p.id)}" ${p.id === current ? "selected" : ""}>${esc(p.name)} (${esc(host(p.git_url))})</option>`).join("") + '<option value="__local">Local repository path</option>';
   if (!projects.length) target.value = "__local";
-  syncTarget();
+  syncTarget(opts.base);
   modal.classList.add("open");
   document.getElementById("f-err").textContent = LIVE ? "" : "Demo mode: start the server to create runs.";
-};
+  setTimeout(() => document.getElementById("f-request").focus(), 50);
+}
+document.getElementById("new-run-btn").onclick = () => openRunModal(null);
 document.getElementById("f-cancel").onclick = () => modal.classList.remove("open");
 document.getElementById("new-run-form").onsubmit = async e => {
   e.preventDefault();
@@ -614,7 +729,9 @@ document.getElementById("new-run-form").onsubmit = async e => {
   const request = document.getElementById("f-request").value.trim();
   const errEl = document.getElementById("f-err");
   if (target.value !== "__local") {
-    if (await startProjectRun(target.value, request)) { modal.classList.remove("open"); e.target.reset(); }
+    const base = changeSupported() ? baseSel.value : null;
+    if (base && base !== "default" && request.length < 3) { errEl.textContent = "Describe the change request."; return; }
+    if (await startProjectRun(target.value, request, base)) { modal.classList.remove("open"); e.target.reset(); }
     return;
   }
   const repoPath = document.getElementById("f-repo").value.trim();
@@ -647,8 +764,10 @@ document.getElementById("project-form").onsubmit = async e => {
   } finally { save.disabled = false; save.textContent = "Check access and save"; }
 };
 
+renderToggle();
 if (LIVE) {
   load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000);
+  loadSettings(); setInterval(loadSettings, 15000);
   setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
 }
 else {
@@ -657,7 +776,7 @@ else {
   const usage = (i, o, s, c) => ({ agent_calls: c, tokens_in: i, tokens_out: o, agent_seconds: s });
   projects = [{ id: "invoice-service", name: "Invoice service", git_url: "https://github.com/acme/invoice-service.git", has_token: true }];
   runs = [
-    { id: "RUN-006", title: "Invoice service: monthly billing API", request: "", project: "Invoice service", project_id: "invoice-service", problem_path: "PROBLEM_STATEMENT.md", status: "done", stage: "done", attempt: 1, pushed: true, usage: usage(98000, 3600, 640, 5), updated_at: t(15) },
+    { id: "RUN-006", title: "Invoice service: monthly billing API", request: "", project: "Invoice service", project_id: "invoice-service", problem_path: "PROBLEM_STATEMENT.md", branch: "factory/run-006", status: "done", stage: "done", attempt: 1, pushed: true, usage: usage(98000, 3600, 640, 5), updated_at: t(15) },
     { id: "RUN-005", request: "Add CSV export to the invoices table", project: "billing", status: "queued", stage: "queued", attempt: 0, usage: usage(0, 0, 0, 0), updated_at: t(2) },
     { id: "RUN-004", request: "Add rate limiting to the public API", project: "public-api", status: "running", stage: "implement", attempt: 2, usage: usage(61000, 2400, 410, 4), updated_at: t(1) },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },

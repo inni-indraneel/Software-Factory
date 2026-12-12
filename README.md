@@ -61,6 +61,16 @@ The problem statement is found in this order:
 3. A PDF in the root or `docs/` whose name contains problem, statement, requirement, spec, brief, assignment or task; otherwise the only PDF there.
 4. `README.md`.
 
+### Change requests
+
+To add a requirement to a project mid-way, press ✎ on the project (or **Add a change request on this** in a shipped run's panel) and describe the change. Pick what it builds on:
+
+- **Latest shipped work** (default): the newest `factory/run-NNN` branch of that project that shipped and was pushed. It is resolved when the run starts, so a change queued behind a running build builds on that build if it ships.
+- **A specific earlier branch**.
+- **Default branch**, to ignore earlier factory work.
+
+The factory clones that branch, tells the agents this is a change to an existing project (keep what works, keep existing tests passing), and pushes the result as a new `factory/run-NNN` branch that contains the earlier commits plus the change.
+
 PDF text is extracted with `pypdf`, page by page. A scanned PDF with no text layer fails with a clear message (no OCR), and an unreadable PDF never falls back to the README silently.
 
 The token is stored only in `runs/projects.json` (mode 600, gitignored). It is never returned by the API, written into a clone's git config, logged, or given to the agents.
@@ -101,7 +111,7 @@ Start from an empty `runs/` folder so the token totals cover only the event. The
 | GET | `/api/projects` | Projects (without tokens) |
 | POST | `/api/projects` | `{"name", "git_url", "username", "token", "problem_path"?, "test_command"?}` |
 | DELETE | `/api/projects/{id}` | Remove a project and its stored token |
-| POST | `/api/projects/{id}/runs` | `{"request": ""}` builds the problem statement; a request builds that instead |
+| POST | `/api/projects/{id}/runs` | `{"request": ""}` builds the problem statement; `{"request": "...", "base": "latest"}` is a change request (`base`: `latest`, `default` or a branch) |
 
 ## Tests
 

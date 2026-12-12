@@ -84,6 +84,17 @@ Reply with ONLY a JSON object in a ```json block:
 Use "fail" only for real problems: missing behaviour, broken standards, or unsafe code."""
 
 
+def change_request(text: str, base_branch: str, problem_path: str | None) -> str:
+    """The task for a change request on a project that already exists."""
+    spec = f" The original problem statement is in `{problem_path}`." if problem_path else ""
+    return (
+        f"CHANGE REQUEST on an existing project. This repository already contains the project "
+        f"built so far (branch `{base_branch}`).{spec} Read the existing code first. Keep "
+        f"everything that works, change only what this request needs, and keep all existing "
+        f"tests passing.\n\nChange request:\n{text}"
+    )
+
+
 FINALIZE_PLAN = """Stop reading files and do not use any more tools. Using what you have
 already learned, reply now with ONLY the plan as a JSON object in a ```json block:
 {"summary": "...", "files": ["..."], "acceptance_criteria": ["..."], "test_plan": ["..."]}"""
