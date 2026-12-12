@@ -11,6 +11,7 @@ import json
 import os
 import shlex
 import shutil
+import socket
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,6 +103,13 @@ def has_cached_playwright_browser() -> bool:
     return False
 
 
+def free_port() -> int:
+    """A port nothing is listening on right now (the OS picks it)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 @dataclass
 class BrowserSetup:
     ok: bool
@@ -111,9 +119,11 @@ class BrowserSetup:
 
 
 def browser_setup(configured: str | None = None) -> BrowserSetup:
-    """Environment variables that point Playwright at a usable browser."""
+    """Environment for browser tests: the browser to use, and free ports for the app. Fixed
+    ports fail on a Mac (5000 is AirPlay) or when something is left running on 3000."""
     path = system_browser(configured)
-    env = {"PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1"}  # npm installs must not fetch browsers
+    env = {"PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1",  # npm installs must not fetch browsers
+           "E2E_WEB_PORT": str(free_port()), "E2E_API_PORT": str(free_port())}
     if path:
         env["PLAYWRIGHT_CHROME_EXECUTABLE"] = path
         return BrowserSetup(True, env, path)
@@ -136,6 +146,11 @@ CONFIG_EXAMPLE = """\
 // playwright.config.js  (CommonJS; use `import` syntax if the project uses ES modules)
 const { defineConfig } = require('@playwright/test');
 
+// Free ports chosen by the factory for every run. Never hardcode ports: 5000 is taken by
+// macOS AirPlay and 3000 is often busy.
+const WEB = process.env.E2E_WEB_PORT || '4173';
+const API = process.env.E2E_API_PORT || '4174';
+
 module.exports = defineConfig({
   testDir: './e2e',
   timeout: 30000,
@@ -143,17 +158,20 @@ module.exports = defineConfig({
   workers: 1,
   use: {
     headless: true,
-    baseURL: 'http://localhost:3000',
+    baseURL: `http://localhost:${WEB}`,
     // Use the browser the factory found on this machine; never download one.
     launchOptions: process.env.PLAYWRIGHT_CHROME_EXECUTABLE
       ? { executablePath: process.env.PLAYWRIGHT_CHROME_EXECUTABLE } : {},
   },
-  // Start every server the app needs and wait for its port. Fixed ports, no reuse.
+  // Start every server the app needs and wait for its port; never reuse a running one.
+  // Hand each server its port and the API URL through the app's own environment variables
+  // (read the code to find their names; the names below suit an Express API + React app).
   webServer: [
-    { command: 'npm start --prefix backend', port: 5000, reuseExistingServer: false,
-      timeout: 120000 },
-    { command: 'npm start --prefix frontend', port: 3000, reuseExistingServer: false,
-      timeout: 120000, env: { BROWSER: 'none', PORT: '3000' } },
+    { command: 'npm start --prefix backend', port: Number(API), reuseExistingServer: false,
+      timeout: 120000, stdout: 'pipe', stderr: 'pipe', env: { PORT: API } },
+    { command: 'npm start --prefix frontend', port: Number(WEB), reuseExistingServer: false,
+      timeout: 120000, stdout: 'pipe', stderr: 'pipe',  // pipe: a server that dies says why
+      env: { BROWSER: 'none', PORT: WEB, REACT_APP_API_URL: `http://localhost:${API}/api` } },
   ],
 });
 """

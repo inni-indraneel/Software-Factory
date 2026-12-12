@@ -49,7 +49,7 @@
 
   /* Main */
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 12px 12px 0; }
-  .topbar { background: var(--panel); border: 1px solid var(--line); border-bottom: none; border-radius: 0 12px 0 0; height: 62px; display: flex; align-items: center; padding: 0 20px; gap: 12px; }
+  .topbar { background: var(--panel); border: 1px solid var(--line); border-bottom: none; border-radius: 0 12px 0 0; min-height: 62px; display: flex; flex-wrap: wrap; align-items: center; padding: 8px 20px; gap: 8px 12px; }
   .topbar .title { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .topbar .spacer { flex: 1; }
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
@@ -57,7 +57,8 @@
   .meter { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
   .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
   .toggle .lbl { font-size: 12px; color: var(--muted); padding: 6px 4px 6px 10px; }
-  .toggle button { border: none; background: none; padding: 6px 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .toggle { flex-shrink: 0; }
+  .toggle button { white-space: nowrap; border: none; background: none; padding: 6px 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
   .toggle button.on { background: var(--accent); color: #fff; }
   .toggle button:disabled { opacity: .45; cursor: not-allowed; }
   .meter.ok { color: #1d7a45; border-color: #bfe5cf; background: #f1fbf5; }
@@ -246,6 +247,7 @@
       <span class="lbl">Model</span>
       <button type="button" data-mode="ollama">Ollama</button>
       <button type="button" data-mode="opencode">OpenCode free</button>
+      <button type="button" data-mode="openrouter">OpenRouter</button>
       <button type="button" data-mode="therixai">TherixAI</button>
     </div>
     <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
@@ -599,12 +601,13 @@ function pageSettings() {
   return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
     <table class="t">
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
-      <tr><td>Model toggle</td><td>${settings ? `<b>${({ therixai: "TherixAI", opencode: "OpenCode free" })[settings.model_mode] || "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
+      <tr><td>Model toggle</td><td>${settings ? `<b>${({ therixai: "TherixAI", opencode: "OpenCode free", openrouter: "OpenRouter" })[settings.model_mode] || "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
       <tr><td><code class="k">model</code></td><td>${esc((settings && settings.models.ollama) || "-")}</td><td>The local Ollama model, in opencode's provider/model form.</td></tr>
       <tr><td><code class="k">free_model</code></td><td>${esc((settings && settings.models.opencode) || "-")}</td><td>A free hosted model through opencode's own provider (OpenCode Zen). No token needed. Other choices: <code class="k">opencode models</code>.</td></tr>
+      <tr><td>OpenRouter</td><td>${settings ? (settings.openrouter_ready ? esc(settings.models.openrouter) : "not set up") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">openrouter_apikey</code>, <code class="k">openrouter_model</code>). The key is only given to agent calls that use OpenRouter.</td></tr>
       <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
-      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 3600, 1 hour).</td></tr>
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
       <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
       <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
@@ -820,7 +823,7 @@ async function syncLog() {
 
 function modelLabel(m) {
   if (!m) return "";
-  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : m.startsWith("opencode/") ? "OpenCode free" : "";
+  const where = m.startsWith("openrouter/") ? "OpenRouter" : m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : m.startsWith("opencode/") ? "OpenCode free" : "";
   return `<b>${esc(m.split("/").slice(1).join("/") || m)}</b>${where ? ` <span class="pill">${where}</span>` : ""}`;
 }
 function modelInfo(r, events) {
@@ -895,10 +898,12 @@ function renderToggle() {
   box.querySelectorAll("button").forEach(b => {
     const mode = b.dataset.mode;
     b.classList.toggle("on", settings.model_mode === mode);
-    b.disabled = mode === "therixai" && !settings.therixai_ready;
-    b.title = mode === "therixai"
+    b.disabled = (mode === "therixai" && !settings.therixai_ready) || (mode === "openrouter" && !settings.openrouter_ready);
+    b.title = mode === "openrouter"
+      ? (settings.openrouter_ready ? `${settings.models.openrouter} via OpenRouter` : "OpenRouter is not set up: add openrouter_apikey and openrouter_model to .env.txt and restart the factory")
+      : mode === "therixai"
       ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
-      : mode === "opencode" ? `${settings.models.opencode}, free through opencode`
+      : mode === "opencode" ? `${settings.models.opencode}, through opencode${settings.opencode_key ? " (your API key is set)" : " (free, no key)"}`
       : `${settings.models.ollama} on this machine`;
   });
   box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;

@@ -38,7 +38,7 @@ class NewProject(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
-    model_mode: str = Field(description='"ollama", "opencode" or "therixai"')
+    model_mode: str = Field(description='"ollama", "opencode", "openrouter" or "therixai"')
 
 
 class ProjectRun(BaseModel):
@@ -105,8 +105,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
         return path.read_text()
 
     def _secrets() -> list[str]:
-        values = [config.llm_token, config.floor_team_token()]
-        values += [p.token for p in projects.list()]
+        values = config.known_secrets() + [p.token for p in projects.list()]
         return [v for v in values if v]
 
     @app.get("/api/runs/{run_id}/logs")

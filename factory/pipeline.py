@@ -15,15 +15,26 @@ from .logs import log_name
 from .projects import ProjectStore
 from .store import Recorder, Run, RunStore, now_iso
 
+FACTORY_DIR = Path(__file__).resolve().parent.parent
+
 
 class Pipeline:
     def __init__(self, store: RunStore, config: Config, runner: AgentRunner,
-                 projects: ProjectStore | None = None, reporter: NullReporter | None = None):
+                 projects: ProjectStore | None = None, reporter: NullReporter | None = None,
+                 guard_dirs: list[Path] | None = None):
         self.store = store
         self.config = config
         self.runner = runner
         self.projects = projects
         self.reporter = reporter or NullReporter()
+        # Folders agents must never change: the factory's own checkout and where it runs.
+        if guard_dirs is None:
+            guard_dirs = [FACTORY_DIR, Path.cwd()]
+        self.guard_dirs = list(dict.fromkeys(Path(d).resolve() for d in guard_dirs))
+        self._outside: dict[str, list[str]] = {}
+
+    def _guard_snapshot(self) -> dict[Path, set[str]]:
+        return {d: repo.status_entries(d) for d in self.guard_dirs}
 
     def _report(self, method: str, *args) -> None:
         """Tell Factory Floor. A reporting problem must never break a run."""
@@ -50,11 +61,18 @@ class Pipeline:
                   followup=bool(session_id), model=model_fn() if callable(model_fn) else None,
                   log=name)
         self._report("agent", True)
+        before = self._guard_snapshot()
         try:
             result = self.runner.run(role, prompt, workdir, session_id=session_id,
                                      log_path=log_path)
         finally:
             self._report("agent", False)
+        outside = [f"{d}: {line[3:]}" for d, lines in self._guard_snapshot().items()
+                   for line in sorted(lines - before.get(d, set()))]
+        if outside:
+            seen = self._outside.setdefault(run.id, [])
+            seen.extend(o for o in outside if o not in seen)
+            rec.event("outside_workspace", role=role, attempt=run.attempt, files=outside[:50])
         usage = run.usage
         usage["agent_calls"] += 1
         usage["tokens_in"] += result.tokens_in
@@ -103,11 +121,14 @@ class Pipeline:
             G.nonempty_gate(changed),
             G.command_gate("tests", run.test_command, work, cfg.test_timeout_s),
             G.tests_added_gate(changed),
-            G.secrets_gate(diff_text, cfg.secret_patterns),
+            G.secrets_gate(diff_text, [*cfg.secret_patterns,
+                                       *(re.escape(v) for v in cfg.known_secrets())]),
             G.scope_gate(changed, (run.plan or {}).get("files", [])),
         ]
         if cfg.lint_command:
             results.append(G.command_gate("lint", cfg.lint_command, work, cfg.test_timeout_s))
+        if self._outside.get(run.id):
+            results.append(G.outside_workspace_gate(self._outside[run.id][:20]))
         return results
 
     # -- main ------------------------------------------------------------------

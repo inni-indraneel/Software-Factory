@@ -80,21 +80,33 @@ def parse_opencode_events(stdout: str) -> tuple[str, int, int, int]:
 
 
 REMOTE_KEY_ENV = "THERIXAI_API_KEY"
+OPENCODE_KEY_ENV = "OPENCODE_API_KEY"
+OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
 
 
 def write_runtime_opencode_config(config: Config) -> Path:
-    """The factory's opencode config plus the remote provider. The API key stays out of
-    the file: opencode reads it from REMOTE_KEY_ENV at call time."""
+    """The factory's opencode config plus the hosted providers that are set up. API keys stay
+    out of the file: opencode reads each from its environment variable at call time."""
     base = json.loads(Path(config.opencode_config).read_text())
-    if not config.llm_token:
+    if not config.llm_token and not config.openrouter_ready():
         return Path(config.opencode_config)
     providers = base.setdefault("provider", {})
-    providers["therixai"] = {
-        "npm": "@ai-sdk/openai-compatible",
-        "name": "TherixAI",
-        "options": {"baseURL": config.llm_base_url, "apiKey": "{env:" + REMOTE_KEY_ENV + "}"},
-        "models": {config.llm_model: {"name": config.llm_model, "tools": True}},
-    }
+    if config.llm_token:
+        providers["therixai"] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "TherixAI",
+            "options": {"baseURL": config.llm_base_url, "apiKey": "{env:" + REMOTE_KEY_ENV + "}"},
+            "models": {config.llm_model: {"name": config.llm_model, "tools": True}},
+        }
+    if config.openrouter_ready():
+        providers["openrouter"] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "OpenRouter",
+            "options": {"baseURL": config.openrouter_base_url,
+                        "apiKey": "{env:" + OPENROUTER_KEY_ENV + "}"},
+            "models": {config.openrouter_model: {"name": config.openrouter_model,
+                                                 "tools": True}},
+        }
     path = Path(config.runs_dir).resolve() / "opencode.runtime.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(base, indent=2))
@@ -110,30 +122,43 @@ class OpencodeRunner:
         self.opencode_config = write_runtime_opencode_config(config)
 
     def command(self, prompt: str, session_id: str | None = None,
-                model: str | None = None) -> list[str]:
+                model: str | None = None, workdir: Path | None = None) -> list[str]:
         cmd = [self.config.opencode_bin, "run", "--format", "json", "--pure",
                "-m", model or self.config.model]
+        if workdir is not None:
+            cmd += ["--dir", str(Path(workdir).resolve())]
         if session_id:
             cmd += ["--session", session_id]
         return [*cmd, prompt]
 
-    def env_for(self, model: str) -> dict[str, str]:
+    def env_for(self, model: str, workdir: Path | None = None) -> dict[str, str]:
         env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config), CI="true")
         if self.config.e2e != "off":  # so the browser tester can run its own tests
             env.update(e2e.browser_setup(self.config.e2e_browser_path).env)
-        env.pop(REMOTE_KEY_ENV, None)  # agents on the local model never see the remote key
+        if workdir is not None:
+            # opencode takes its project folder from $PWD, not from the process's working
+            # directory. Left alone, $PWD is the folder the factory was started in, and the
+            # agents would edit the factory instead of the run's workspace.
+            env["PWD"] = str(Path(workdir).resolve())
+        # Each key reaches only the calls that use its provider, never a shell's stray copy.
+        env.pop(REMOTE_KEY_ENV, None)
+        env.pop(OPENCODE_KEY_ENV, None)
+        env.pop(OPENROUTER_KEY_ENV, None)
         if model.startswith("therixai/") and self.config.llm_token:
             env[REMOTE_KEY_ENV] = self.config.llm_token
+        if model.startswith("opencode/") and self.config.opencode_api_key:
+            env[OPENCODE_KEY_ENV] = self.config.opencode_api_key
+        if model.startswith("openrouter/") and self.config.openrouter_api_key:
+            env[OPENROUTER_KEY_ENV] = self.config.openrouter_api_key
         return env
 
     def _secrets(self) -> list[str]:
-        values = [self.config.llm_token, self.config.floor_team_token()]
-        return [v for v in values if v and len(v) >= 8]
+        return self.config.known_secrets()
 
     def run(self, role: str, prompt: str, workdir: Path,
             session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
         model = self.model_fn()
-        env = self.env_for(model)
+        env = self.env_for(model, workdir)
         log = None
         on_line = None
         if log_path:
@@ -162,7 +187,7 @@ class OpencodeRunner:
         with AGENT_LOCK:
             start = time.monotonic()
             try:
-                proc = procs.run(self.command(prompt, session_id, model), cwd=workdir, env=env,
+                proc = procs.run(self.command(prompt, session_id, model, workdir), cwd=workdir, env=env,
                                  timeout=self.config.step_timeout_s, on_line=on_line)
             except FileNotFoundError:
                 return AgentResult(

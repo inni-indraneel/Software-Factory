@@ -14,3 +14,4 @@ dist/
 .env.*
 *.env
 .env.txt
+!.env.example

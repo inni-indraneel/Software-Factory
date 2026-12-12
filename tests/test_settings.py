@@ -157,3 +157,194 @@ def test_opencode_free_agents_never_see_the_remote_key(remote_config):
     runner = OpencodeRunner(remote_config)
     env = runner.env_for(remote_config.free_model)
     assert REMOTE_KEY_ENV not in env
+
+
+# -- the OpenCode API key ----------------------------------------------------------------------
+
+FAKE_OC = "oc_" + "e5" * 24  # made-up OpenCode key
+
+
+def test_opencode_key_comes_from_the_env_file_and_the_environment(config, tmp_path, monkeypatch):
+    env = tmp_path / ".env.txt"
+    env.write_text(f"opencode_apikey={FAKE_OC}\n")
+    config.env_file = str(env)
+    assert apply_env(config).opencode_api_key == FAKE_OC
+    env.write_text(f"opencode_api_key={FAKE_OC}\n")  # the plainer spelling works too
+    config.opencode_api_key = None
+    assert apply_env(config).opencode_api_key == FAKE_OC
+    monkeypatch.setenv("OPENCODE_API_KEY", "from-the-environment")
+    assert apply_env(config).opencode_api_key == "from-the-environment"  # the environment wins
+
+
+def test_the_opencode_key_only_reaches_opencode_calls(config, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "stray-copy-from-the-shell")
+    config.opencode_api_key, config.llm_token = FAKE_OC, FAKE_LLM
+    runner = OpencodeRunner(config)
+    assert runner.env_for("opencode/deepseek-v4.1-flash-free")["OPENCODE_API_KEY"] == FAKE_OC
+    for other in ("ollama/qwen3.5:9b", "therixai/qwen3-coder-next"):
+        assert "OPENCODE_API_KEY" not in runner.env_for(other)  # not even the shell's own copy
+    assert "THERIXAI_API_KEY" not in runner.env_for("opencode/deepseek-v4.1-flash-free")
+    config.opencode_api_key = None  # no key: the free model still works, with nothing set
+    assert "OPENCODE_API_KEY" not in runner.env_for("opencode/deepseek-v4.1-flash-free")
+
+
+def test_known_secrets_cover_every_key_the_factory_holds(config):
+    config.opencode_api_key, config.llm_token, config.floor_token = FAKE_OC, FAKE_LLM, FAKE_FT
+    assert set(config.known_secrets()) == {FAKE_OC, FAKE_LLM, FAKE_FT}
+    config.opencode_api_key = "short"  # too short to be a real key: never used for redaction
+    assert "short" not in config.known_secrets()
+
+
+def test_the_settings_api_says_whether_a_key_is_set_but_never_shows_it(config):
+    config.opencode_api_key = FAKE_OC
+    client = TestClient(create_app(config, runner=FakeRunner(), start_worker=False))
+    got = client.get("/api/settings").json()
+    assert got["opencode_key"] is True and FAKE_OC not in json.dumps(got)
+    config.opencode_api_key = None
+    client = TestClient(create_app(config, runner=FakeRunner(), start_worker=False))
+    assert client.get("/api/settings").json()["opencode_key"] is False
+
+
+def test_the_log_api_redacts_the_opencode_key(config, target_repo):
+    config.opencode_api_key = FAKE_OC
+    app = create_app(config, runner=FakeRunner(), start_worker=False)
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"repo": str(target_repo), "request": "Add mul"}).json()["id"]
+    folder = app.state.store.run_dir(run_id) / "logs"
+    folder.mkdir()
+    (folder / "01-planner.jsonl").write_text(
+        json.dumps({"type": "text", "part": {"text": f"OPENCODE_API_KEY={FAKE_OC}"}}) + "\n")
+    body = client.get(f"/api/runs/{run_id}/logs/01-planner.jsonl").text
+    assert FAKE_OC not in body and "REDACTED" in body
+
+
+def test_an_agent_that_writes_a_known_key_into_the_code_fails_the_run(config, target_repo):
+    config.opencode_api_key = FAKE_OC  # a format no pattern knows: caught as a literal value
+
+    def implement_leaking_the_key(workdir, prompt, n):
+        implement_ok(workdir, prompt, n)
+        calc = workdir / "calc.py"
+        calc.write_text(calc.read_text() + f'\nAPI_KEY = "{FAKE_OC}"\n')
+        return "ok"
+
+    store = RunStore(config.runs_dir)
+    runner = FakeRunner(planner=plan_ok, tester=write_tests, implementer=implement_leaking_the_key,
+                        reviewer=review_pass)
+    run = Pipeline(store, config, runner).execute(store.create("Add mul", str(target_repo)))
+    assert run.status == "failed" and run.commit is None
+    gate = next(g for g in run.gates if g["name"] == "no-secrets")
+    assert not gate["passed"] and "Possible secrets added" in gate["detail"]
+
+
+# -- OpenRouter ------------------------------------------------------------------------------------
+
+FAKE_OR = "sk-or-v1-" + "9f" * 32  # made-up OpenRouter key
+OR_MODEL = "meta/muse-ember-1.1:free"  # a model id with a slash and a colon, like the real one
+
+
+@pytest.fixture
+def or_config(config, tmp_path):
+    env = tmp_path / ".env.txt"
+    env.write_text(f"openrouter_apikey={FAKE_OR}\nopenrouter_model={OR_MODEL}\n")
+    config.env_file = str(env)
+    return apply_env(config)
+
+
+def test_openrouter_settings_come_from_the_env_file(or_config, config, tmp_path, monkeypatch):
+    assert or_config.openrouter_ready()
+    assert or_config.openrouter_api_key == FAKE_OR and or_config.openrouter_model == OR_MODEL
+    assert or_config.openrouter_full_model() == f"openrouter/{OR_MODEL}"
+    assert FAKE_OR in or_config.known_secrets()
+
+    env = tmp_path / "other.env"  # the plainer spelling, and a model id that already has the prefix
+    env.write_text(f"openrouter_api_key={FAKE_OR}\nopenrouter_model=openrouter/{OR_MODEL}\n")
+    config.env_file, config.openrouter_api_key, config.openrouter_model = str(env), None, None
+    assert apply_env(config).openrouter_model == OR_MODEL
+    monkeypatch.setenv("OPENROUTER_MODEL", "vendor/other:free")
+    assert apply_env(config).openrouter_model == "vendor/other:free"  # the environment wins
+
+
+def test_openrouter_needs_both_a_key_and_a_model(config):
+    assert not config.openrouter_ready()
+    config.openrouter_api_key = FAKE_OR
+    assert not config.openrouter_ready()
+    config.openrouter_model = OR_MODEL
+    assert config.openrouter_ready()
+
+
+def test_the_openrouter_key_only_reaches_openrouter_calls(or_config, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "stray-copy-from-the-shell")
+    runner = OpencodeRunner(or_config)
+    assert runner.env_for(f"openrouter/{OR_MODEL}")["OPENROUTER_API_KEY"] == FAKE_OR
+    for other in ("ollama/m", "opencode/deepseek-v4.1-flash-free", "therixai/x"):
+        assert "OPENROUTER_API_KEY" not in runner.env_for(other)
+    assert "OPENROUTER_API_KEY" not in runner.env_for("opencode/x")  # nor the shell's own copy
+    assert FAKE_OR not in json.dumps({k: v for k, v in runner.env_for("ollama/m").items()})
+
+
+def test_the_runtime_config_defines_openrouter_without_the_key(or_config):
+    """Works with OpenRouter alone: no TherixAI token is needed for the provider to exist."""
+    or_config.llm_token = None
+    path = OpencodeRunner(or_config).opencode_config
+    text = path.read_text()
+    assert FAKE_OR not in text
+    provider = json.loads(text)["provider"]["openrouter"]
+    assert provider["options"] == {"baseURL": "https://openrouter.ai/api/v1",
+                                   "apiKey": "{env:OPENROUTER_API_KEY}"}
+    assert provider["models"][OR_MODEL]["tools"] is True
+    assert "therixai" not in json.loads(text)["provider"]
+
+
+def test_selecting_openrouter_through_the_settings_api(or_config):
+    client = TestClient(create_app(or_config, runner=FakeRunner(), start_worker=False))
+    got = client.get("/api/settings").json()
+    assert got["openrouter_ready"] is True and got["models"]["openrouter"] == f"openrouter/{OR_MODEL}"
+    assert FAKE_OR not in json.dumps(got)
+    put = client.put("/api/settings", json={"model_mode": "openrouter"})
+    assert put.status_code == 200 and put.json()["current_model"] == f"openrouter/{OR_MODEL}"
+    assert client.get("/api/health").json()["model"] == f"openrouter/{OR_MODEL}"
+
+
+def test_openrouter_cannot_be_selected_without_setup_and_a_lost_key_falls_back(config, or_config):
+    from factory.config import Config
+    bare = Config(runs_dir=config.runs_dir + "-bare", env_file="nope.env")  # nothing set up
+    client = TestClient(create_app(bare, runner=FakeRunner(), start_worker=False))
+    res = client.put("/api/settings", json={"model_mode": "openrouter"})
+    assert res.status_code == 400 and "OpenRouter is not set up" in res.text
+    assert client.get("/api/settings").json()["openrouter_ready"] is False
+
+    RuntimeSettings(or_config).set_mode("openrouter")  # saved while the key existed...
+    or_config.openrouter_api_key = None  # ...and later removed
+    assert RuntimeSettings(or_config).mode == "ollama"
+
+
+def test_the_log_api_and_the_secrets_gate_cover_the_openrouter_key(or_config, target_repo):
+    app = create_app(or_config, runner=FakeRunner(), start_worker=False)
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"repo": str(target_repo), "request": "Add mul"}).json()["id"]
+    folder = app.state.store.run_dir(run_id) / "logs"
+    folder.mkdir()
+    (folder / "01-planner.jsonl").write_text(
+        json.dumps({"type": "text", "part": {"text": f"key {FAKE_OR}"}}) + "\n")
+    body = client.get(f"/api/runs/{run_id}/logs/01-planner.jsonl").text
+    assert FAKE_OR not in body and "REDACTED" in body
+
+    def implement_leaking_the_key(workdir, prompt, n):
+        implement_ok(workdir, prompt, n)
+        calc = workdir / "calc.py"
+        calc.write_text(calc.read_text() + f'\nKEY = "{FAKE_OR}"\n')
+        return "ok"
+
+    store = RunStore(or_config.runs_dir)
+    runner = FakeRunner(planner=plan_ok, tester=write_tests, implementer=implement_leaking_the_key,
+                        reviewer=review_pass)
+    run = Pipeline(store, or_config, runner).execute(store.create("Add mul", str(target_repo)))
+    assert run.status == "failed" and not next(g for g in run.gates if g["name"] == "no-secrets")["passed"]
+
+
+def test_floor_reports_the_model_name_without_only_the_provider_prefix(tmp_path):
+    from factory.floor import FloorReporter
+    usage = lambda: {"agent_calls": 1, "tokens_in": 10, "tokens_out": 2,
+                     "by_model": {f"openrouter/{OR_MODEL}": {"calls": 1, "tokens_in": 10, "tokens_out": 2}}}
+    reporter = FloorReporter("http://127.0.0.1:9/x", "t", usage, "m", log_dir=tmp_path)
+    assert reporter._usage()["by_model"][0]["model"] == OR_MODEL  # the "meta/" part is kept

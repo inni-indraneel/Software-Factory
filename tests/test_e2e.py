@@ -305,3 +305,41 @@ def test_prompt_for_an_existing_setup_and_without_a_known_browser():
     assert "EXAMPLE" in text
     fresh = prompts.browser_tester("Build it", {"summary": "x"}, "/x/chrome", False, "EXAMPLE")
     assert "There is no Playwright setup yet" in fresh and "installed at /x/chrome" in fresh
+
+
+# -- free ports and visible server failures (found while verifying on the real chat app) ---------
+
+def test_browser_setup_picks_free_ports_every_time(monkeypatch):
+    first = e2e.browser_setup().env
+    web, api = int(first["E2E_WEB_PORT"]), int(first["E2E_API_PORT"])
+    assert web != api and 1024 < web < 65536 and 1024 < api < 65536
+    second = e2e.browser_setup().env
+    assert (first["E2E_WEB_PORT"], first["E2E_API_PORT"]) != (second["E2E_WEB_PORT"],
+                                                              second["E2E_API_PORT"])
+    import socket
+    with socket.socket() as s:  # the chosen port really is free to bind
+        s.bind(("127.0.0.1", int(e2e.free_port())))
+
+
+def test_the_gate_and_the_agents_both_get_the_ports(config, web_repo, monkeypatch):
+    config.e2e_command = 'echo "ports web=$E2E_WEB_PORT api=$E2E_API_PORT skip=$PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"'
+    _, _, run = run_pipeline(config, web_repo)
+    gate = next(g for g in run.gates if g["name"] == "e2e")
+    assert gate["passed"] and "web=" in gate["detail"]
+    detail = gate["detail"]
+    assert "web=" in detail and "web= " not in detail and "api= " not in detail  # both are set
+    assert "skip=1" in detail  # npm installs in the project never fetch a browser
+
+    env = OpencodeRunner(config).env_for("ollama/m")
+    assert env["E2E_WEB_PORT"].isdigit() and env["E2E_API_PORT"].isdigit()
+
+
+def test_the_prompt_and_example_forbid_hardcoded_ports_and_show_server_output():
+    prompt = prompts.browser_tester("Build it", {"summary": "x"}, None, False, e2e.CONFIG_EXAMPLE)
+    for phrase in ("NEVER hardcode ports", "E2E_WEB_PORT", "E2E_API_PORT", "AirPlay"):
+        assert phrase in prompt
+    example = e2e.CONFIG_EXAMPLE
+    assert "process.env.E2E_WEB_PORT" in example and "process.env.E2E_API_PORT" in example
+    assert example.count("stdout: 'pipe'") == 2 and example.count("stderr: 'pipe'") == 2
+    assert example.count("reuseExistingServer: false") == 2
+    assert "port: 5000" not in example and "port: 3000" not in example  # no hardcoded ports
