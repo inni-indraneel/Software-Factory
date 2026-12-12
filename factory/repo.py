@@ -121,6 +121,7 @@ JUNK_PATTERNS = [
     "**/__pycache__/**", "**/*.pyc", "**/*.pyo", "**/.pytest_cache/**", "**/.mypy_cache/**",
     "**/.ruff_cache/**", "**/.coverage", "**/.venv/**", "**/node_modules/**", "**/.DS_Store",
     "**/coverage/**", "**/htmlcov/**", "**/.nyc_output/**", "**/*.lcov",  # test coverage output
+    "**/playwright-report/**", "**/test-results/**", "**/blob-report/**",  # Playwright output
 ]
 
 

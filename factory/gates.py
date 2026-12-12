@@ -34,12 +34,13 @@ NO_TEST_COMMAND = (
 )
 
 
-def command_gate(name: str, command: str | None, workdir: Path, timeout: int) -> GateResult:
+def command_gate(name: str, command: str | None, workdir: Path, timeout: int,
+                 extra_env: dict[str, str] | None = None) -> GateResult:
     if not command:
         return GateResult(name, False, True, NO_TEST_COMMAND)
     # CI=true makes test runners (React, Jest, Vitest) run once instead of waiting in watch mode.
     result = procs.run(command, shell=True, cwd=workdir, timeout=timeout,
-                       env={**os.environ, "CI": "true"})
+                       env={**os.environ, "CI": "true", **(extra_env or {})})
     output = _tail(result.stdout + result.stderr)
     if result.timed_out:
         return GateResult(name, False, True, f"`{command}` timed out after {timeout}s.\n{output}")

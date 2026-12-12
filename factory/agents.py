@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from . import procs
+from . import e2e, procs
 from .config import Config
 
 # Only one agent talks to the model at a time (local Ollama serves one request well).
@@ -121,6 +121,8 @@ class OpencodeRunner:
 
     def env_for(self, model: str, workdir: Path | None = None) -> dict[str, str]:
         env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config), CI="true")
+        if self.config.e2e != "off":  # so the browser tester can run its own tests
+            env.update(e2e.browser_setup(self.config.e2e_browser_path).env)
         if workdir is not None:
             # opencode takes its project folder from $PWD, not from the process's working
             # directory. Left alone, $PWD is the folder the factory was started in, and the
