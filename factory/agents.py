@@ -110,15 +110,22 @@ class OpencodeRunner:
         self.opencode_config = write_runtime_opencode_config(config)
 
     def command(self, prompt: str, session_id: str | None = None,
-                model: str | None = None) -> list[str]:
+                model: str | None = None, workdir: Path | None = None) -> list[str]:
         cmd = [self.config.opencode_bin, "run", "--format", "json", "--pure",
                "-m", model or self.config.model]
+        if workdir is not None:
+            cmd += ["--dir", str(Path(workdir).resolve())]
         if session_id:
             cmd += ["--session", session_id]
         return [*cmd, prompt]
 
-    def env_for(self, model: str) -> dict[str, str]:
+    def env_for(self, model: str, workdir: Path | None = None) -> dict[str, str]:
         env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config), CI="true")
+        if workdir is not None:
+            # opencode takes its project folder from $PWD, not from the process's working
+            # directory. Left alone, $PWD is the folder the factory was started in, and the
+            # agents would edit the factory instead of the run's workspace.
+            env["PWD"] = str(Path(workdir).resolve())
         env.pop(REMOTE_KEY_ENV, None)  # agents on the local model never see the remote key
         if model.startswith("therixai/") and self.config.llm_token:
             env[REMOTE_KEY_ENV] = self.config.llm_token
@@ -131,7 +138,7 @@ class OpencodeRunner:
     def run(self, role: str, prompt: str, workdir: Path,
             session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
         model = self.model_fn()
-        env = self.env_for(model)
+        env = self.env_for(model, workdir)
         log = None
         on_line = None
         if log_path:
@@ -160,7 +167,7 @@ class OpencodeRunner:
         with AGENT_LOCK:
             start = time.monotonic()
             try:
-                proc = procs.run(self.command(prompt, session_id, model), cwd=workdir, env=env,
+                proc = procs.run(self.command(prompt, session_id, model, workdir), cwd=workdir, env=env,
                                  timeout=self.config.step_timeout_s, on_line=on_line)
             except FileNotFoundError:
                 return AgentResult(

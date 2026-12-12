@@ -80,6 +80,13 @@ def secrets_gate(diff_text: str, patterns: list[str]) -> GateResult:
     return GateResult("no-secrets", True, True, "No secret patterns in added lines.")
 
 
+def outside_workspace_gate(entries: list[str]) -> GateResult:
+    """Warning: an agent changed files outside the run's workspace (e.g. in the factory's
+    own folder). Those changes are not part of the run, so its gates can't see them."""
+    return GateResult("outside-workspace", False, False,
+                      "Agents changed files outside the run's workspace: " + ", ".join(entries))
+
+
 def scope_gate(changed: list[str], planned: list[str]) -> GateResult:
     """Advisory: flags files changed outside the plan. Plans from small models are rough."""
     if not planned:
