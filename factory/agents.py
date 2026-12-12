@@ -118,7 +118,7 @@ class OpencodeRunner:
         return [*cmd, prompt]
 
     def env_for(self, model: str) -> dict[str, str]:
-        env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config))
+        env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config), CI="true")
         env.pop(REMOTE_KEY_ENV, None)  # agents on the local model never see the remote key
         if model.startswith("therixai/") and self.config.llm_token:
             env[REMOTE_KEY_ENV] = self.config.llm_token
