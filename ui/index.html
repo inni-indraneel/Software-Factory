@@ -604,7 +604,7 @@ function pageSettings() {
       <tr><td><code class="k">free_model</code></td><td>${esc((settings && settings.models.opencode) || "-")}</td><td>A free hosted model through opencode's own provider (OpenCode Zen). No token needed. Other choices: <code class="k">opencode models</code>.</td></tr>
       <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
-      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 3600, 1 hour).</td></tr>
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
       <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
       <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>

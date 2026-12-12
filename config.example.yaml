@@ -25,7 +25,7 @@ runs_dir: runs
 max_attempts: 3
 
 # Seconds one agent call may take.
-step_timeout_s: 1800
+step_timeout_s: 3600
 
 # Test command for the target repo. Leave unset to auto-detect
 # (pytest, npm test, go test, cargo test, make test).
