@@ -27,7 +27,7 @@ class Config:
     opencode_config: str = str(PACKAGE_DIR / "opencode.ollama.json")
     runs_dir: str = "runs"
     max_attempts: int = 3
-    step_timeout_s: int = 900
+    step_timeout_s: int = 1800
     test_timeout_s: int = 600
     test_command: str | None = None
     lint_command: str | None = None

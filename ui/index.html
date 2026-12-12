@@ -487,7 +487,7 @@ function pageSettings() {
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
       <tr><td><code class="k">model</code></td><td>${esc(model)}</td><td>The model every agent uses, in opencode's provider/model form.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
-      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 900).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
       <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
       <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
