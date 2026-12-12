@@ -41,15 +41,26 @@ Feature request:
 Plan:
 {json.dumps(plan, indent=2)}
 
-Write automated tests for every acceptance criterion, using the repo's existing test
-framework, folder layout and naming. The tests should fail now and pass once the feature
-exists. Do NOT implement the feature itself. Test command: {test_command or "unknown"}.
+Write ONLY tests: automated tests for every acceptance criterion, using the repo's existing
+test framework, folder layout and naming.
+
+Do NOT write application code: no servers, routes, models, components, services or business
+logic. The Implementer does that next. If the project has no test setup yet, create only what
+is needed to run tests: the test runner config and a test script (package.json "test",
+pytest config, or a Makefile `test` target) at the repo root or in each package folder.
+The tests are expected to fail until the feature exists; do not try to make them pass, and do
+not install the whole application. Write the test files, then stop. Test command:
+{test_command or "unknown (create the test script described above)"}.
 {RULES}"""
 
 
 def implementer(request: str, plan: dict, test_command: str | None, feedback: str,
                 attempt: int) -> str:
     fb = f"\nThe previous attempt failed. Fix these problems:\n{feedback}\n" if feedback else ""
+    run_hint = (f"Run `{test_command}` yourself before finishing." if test_command else
+                "The factory cannot find a test command yet: make sure the tests can run "
+                "(a test script at the repo root, or in each package folder such as backend/ "
+                "and frontend/), and run them yourself before finishing.")
     return f"""You are the IMPLEMENTER in an autonomous software factory (attempt {attempt}).
 
 Feature request:
@@ -58,8 +69,7 @@ Feature request:
 Plan:
 {json.dumps(plan, indent=2)}
 {fb}
-Implement the feature so the whole test suite passes, including the new tests. Run
-`{test_command or "the tests"}` yourself before finishing. Do not delete, skip or weaken tests.
+Implement the feature so the whole test suite passes, including the new tests. {run_hint} Do not delete, skip or weaken tests.
 Follow the existing code style. {RULES}"""
 
 

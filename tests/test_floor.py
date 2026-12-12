@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from factory.cli import main as cli_main
-from factory.floor import STAGES, FloorReporter, parse_test_counts
+from factory.config import apply_env
+from factory.floor import STAGES, FloorReporter, create_reporter, parse_test_counts
 from factory.server import create_app
 
 from .conftest import (
@@ -28,6 +29,7 @@ class FakeFloor:
 
     def __init__(self):
         self.messages: list[dict] = []
+        self.agents: list[str] = []
         self.auth: list[str] = []
         self.code = 202
         floor = self
@@ -36,6 +38,7 @@ class FakeFloor:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 floor.auth.append(self.headers.get("Authorization", ""))
+                floor.agents.append(self.headers.get("User-Agent", ""))
                 floor.messages.append(json.loads(body))
                 reply = {"problems": ["stage 'x' is not in your stages"]} if floor.code == 400 \
                     else {"stage": "ok"}
@@ -208,10 +211,49 @@ def test_env_token_wins_and_floor_check_sends_the_stages(config, floor, tmp_path
     monkeypatch.setenv("FACTORY_FLOOR_TOKEN", TEAM_TOKEN)
     cfg = tmp_path / "c.yaml"
     cfg.write_text(f"runs_dir: {tmp_path / 'runs'}\nfloor_url: {floor.url}\n"
-                   f"floor_token: wrong-token\n")
+                   f"floor_token: wrong-token\nenv_file: {tmp_path / 'no-env-file'}\n")
     assert cli_main(["--config", str(cfg), "floor-check"]) == 0
     msg = floor.messages[0]
     assert floor.auth == [f"Bearer {TEAM_TOKEN}"]
     assert msg["type"] == "pipeline" and msg["stages"] == STAGES
     assert msg["status"] == "waiting_on_human"
     assert "-> 202" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("spelling", ["factoor_floor", "factory_floor"])
+def test_floor_settings_come_from_the_env_file(config, tmp_path, monkeypatch, spelling):
+    monkeypatch.delenv("FACTORY_FLOOR_TOKEN", raising=False)
+    monkeypatch.delenv("FACTORY_FLOOR_URL", raising=False)
+    env = tmp_path / ".env.txt"
+    env.write_text(f"{spelling}_token={TEAM_TOKEN}\n"
+                   f"{spelling}_endpoint=https://floor.example.test/v1/events\n"
+                   f"{spelling}_header=Authorization: Bearer {TEAM_TOKEN}\n")
+    config.env_file = str(env)
+    config.floor_url = config.floor_token = None
+    cfg = apply_env(config)
+    assert cfg.floor_url == "https://floor.example.test/v1/events"
+    assert cfg.floor_team_token() == TEAM_TOKEN
+    assert create_reporter(cfg, dict).enabled is True
+
+    monkeypatch.setenv("FACTORY_FLOOR_TOKEN", "from-the-environment")  # env var wins
+    assert apply_env(cfg).floor_team_token() == "from-the-environment"
+
+
+def test_yaml_beats_the_env_file(config, tmp_path):
+    """A URL in config.yaml must not be replaced by the env file (that once sent a test's
+    message to the real Floor endpoint)."""
+    env = tmp_path / ".env.txt"
+    env.write_text("factoor_floor_endpoint=https://real.example.test/v1/events\n"
+                   "factoor_floor_token=ft_from_file\n")
+    config.env_file = str(env)
+    config.floor_url, config.floor_token = "http://127.0.0.1:1/v1/events", "ft_from_yaml"
+    cfg = apply_env(config)
+    assert cfg.floor_url == "http://127.0.0.1:1/v1/events"
+    assert cfg.floor_team_token() == "ft_from_yaml"
+
+
+def test_requests_send_an_identifying_user_agent(floor, tmp_path):
+    """The real Floor server is behind Cloudflare, which blocks Python's default agent (1010)."""
+    rep = _reporter(floor, log_dir=tmp_path)
+    assert rep.send({"type": "heartbeat"}) == 202
+    assert floor.agents == ["software-factory/0.2.0"]

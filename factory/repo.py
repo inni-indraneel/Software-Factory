@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -56,28 +57,54 @@ def repo_map(workdir: Path, max_files: int = 300, readme_lines: int = 60) -> str
     return "\n".join(lines)
 
 
-def detect_test_command(workdir: Path) -> str | None:
-    """Best guess at how this repo runs its tests."""
-    pkg = workdir / "package.json"
-    if pkg.exists():
-        try:
-            scripts = json.loads(pkg.read_text()).get("scripts", {})
-        except json.JSONDecodeError:
-            scripts = {}
-        if "test" in scripts:
-            return "npm test --silent"
-    if (workdir / "go.mod").exists():
+NPM_TEST = ("([ -d node_modules ] || npm install --no-audit --no-fund --silent) "
+            "&& npm test --silent")
+NPM_DEFAULT_TEST = "no test specified"  # what `npm init` puts in package.json
+SKIP_DIRS = {"node_modules", "venv", "env", "dist", "build", "coverage", "target", "vendor",
+             "docs", "site-packages", "__pycache__", "htmlcov"}
+
+
+def _has_node_tests(folder: Path) -> bool:
+    try:
+        scripts = json.loads((folder / "package.json").read_text()).get("scripts", {})
+    except (OSError, json.JSONDecodeError):
+        return False
+    test = scripts.get("test")
+    return bool(test) and NPM_DEFAULT_TEST not in test
+
+
+def _detect_in(folder: Path) -> str | None:
+    """How to run the tests of the project that lives in `folder`."""
+    if _has_node_tests(folder):
+        return NPM_TEST
+    if (folder / "go.mod").exists():
         return "go test ./..."
-    if (workdir / "Cargo.toml").exists():
+    if (folder / "Cargo.toml").exists():
         return "cargo test"
     python_markers = ("pyproject.toml", "pytest.ini", "setup.cfg", "setup.py", "tox.ini")
-    if any((workdir / m).exists() for m in python_markers) or (workdir / "tests").is_dir():
+    if any((folder / m).exists() for m in python_markers) or (folder / "tests").is_dir():
         python = "python" if shutil.which("python") else "python3"  # macOS has no `python`
         return f"{python} -m pytest -q"
-    makefile = workdir / "Makefile"
+    makefile = folder / "Makefile"
     if makefile.exists() and "\ntest:" in "\n" + makefile.read_text(errors="replace"):
         return "make test"
     return None
+
+
+def detect_test_command(workdir: Path) -> str | None:
+    """Best guess at how this repo runs its tests: the repo root first, then one folder down
+    (a monorepo with backend/ and frontend/, say), where every suite found must pass."""
+    root = _detect_in(workdir)
+    if root:
+        return root
+    parts = []
+    for sub in sorted(p for p in workdir.iterdir() if p.is_dir()):
+        if sub.name.startswith(".") or sub.name in SKIP_DIRS:
+            continue
+        command = _detect_in(sub)
+        if command:
+            parts.append(f"(cd {shlex.quote(sub.name)} && {command})")
+    return " && ".join(parts) or None
 
 
 # Build and cache output that agents and test runs leave behind. Never staged or committed,

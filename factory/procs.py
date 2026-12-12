@@ -40,14 +40,22 @@ def stop_group(pgid: int, grace_s: float = 2.0) -> None:
             time.sleep(0.05)
 
 
-def _pump(stream, sink: list[str]) -> None:
+def _pump(stream, sink: list[str], name: str, on_line) -> None:
+    """Collect a stream, handing each complete line to `on_line(name, line)` as it arrives."""
     try:
-        sink.extend(iter(lambda: stream.read(4096), ""))
+        for line in iter(stream.readline, ""):
+            sink.append(line)
+            if on_line:
+                try:
+                    on_line(name, line)
+                except Exception:  # noqa: BLE001 - a logging problem must never stop the command
+                    on_line = None
     except (OSError, ValueError):
         pass
 
 
-def run(args, *, cwd, timeout: float, env: dict | None = None, shell: bool = False) -> Result:
+def run(args, *, cwd, timeout: float, env: dict | None = None, shell: bool = False,
+        on_line=None) -> Result:
     """Wait for the command itself, not for its output pipes: a background process it
     started (a dev server, a watcher) can hold the pipes open long after it exits."""
     proc = subprocess.Popen(
@@ -56,8 +64,10 @@ def run(args, *, cwd, timeout: float, env: dict | None = None, shell: bool = Fal
     )
     out: list[str] = []
     err: list[str] = []
-    readers = [threading.Thread(target=_pump, args=(proc.stdout, out), daemon=True),
-               threading.Thread(target=_pump, args=(proc.stderr, err), daemon=True)]
+    readers = [threading.Thread(target=_pump, args=(proc.stdout, out, "stdout", on_line),
+                                daemon=True),
+               threading.Thread(target=_pump, args=(proc.stderr, err, "stderr", on_line),
+                                daemon=True)]
     for t in readers:
         t.start()
     timed_out = False

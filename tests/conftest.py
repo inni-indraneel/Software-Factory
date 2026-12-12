@@ -35,6 +35,7 @@ def target_repo(tmp_path: Path) -> Path:
 def config(tmp_path: Path) -> Config:
     return Config(
         runs_dir=str(tmp_path / "runs"),
+        env_file=str(tmp_path / "no-env-file"),  # tests must never read the real .env.txt
         max_attempts=2,
         test_command=f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider",
     )
@@ -57,8 +58,19 @@ class FakeRunner:
         self.sessions: list[str | None] = []  # session_id passed on each call
 
     def run(self, role: str, prompt: str, workdir: Path,
-            session_id: str | None = None) -> AgentResult:
+            session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
         self.calls.append((role, prompt))
+        if log_path:  # like the real runner: events written while the agent works
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a") as fh:
+                for event in (
+                    {"type": "tool_use", "timestamp": 1797062138477, "part": {
+                        "type": "tool", "tool": "bash", "state": {
+                            "status": "completed", "input": {"command": "ls"}, "output": "calc.py\n",
+                            "time": {"start": 1797062138477, "end": 1797062138512}}}},
+                    {"type": "text", "part": {"type": "text", "text": f"{role} working"}},
+                ):
+                    fh.write(json.dumps(event) + "\n")
         self.sessions.append(session_id)
         n = sum(1 for r, _ in self.calls if r == role)
         text = self.roles[role](workdir, prompt, n) if role in self.roles else ""
@@ -89,3 +101,13 @@ def implement_nothing(workdir, prompt, n):
 
 def review_pass(workdir, prompt, n):
     return '```json\n{"verdict": "pass", "issues": []}\n```'
+
+
+@pytest.fixture(autouse=True)
+def isolate_from_real_env(tmp_path_factory, monkeypatch):
+    """Run every test in a scratch directory so a relative ".env.txt" is never the real one,
+    and never inherits real tokens from the shell."""
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+    for var in ("FACTORY_FLOOR_TOKEN", "FACTORY_FLOOR_URL", "THERIXAI_API_KEY",
+                "THERIXAI_BASE_URL", "THERIXAI_MODEL"):
+        monkeypatch.delenv(var, raising=False)

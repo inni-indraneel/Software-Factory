@@ -7,7 +7,7 @@ from factory import gates
 from factory.agents import OpencodeRunner, parse_opencode_events, session_id_from_events
 from factory.config import PACKAGE_DIR, Config, load_config
 from factory.prompts import extract_json, parse_plan, parse_review
-from factory.repo import changed_files, detect_test_command, diff
+from factory.repo import NPM_TEST, changed_files, detect_test_command, diff
 
 
 def test_parse_opencode_events_reads_text_tokens_and_tools():
@@ -94,7 +94,7 @@ def test_detect_test_command(tmp_path):
     python = "python" if shutil.which("python") else "python3"
     assert detect_test_command(tmp_path) == f"{python} -m pytest -q"
     (tmp_path / "package.json").write_text('{"scripts": {"test": "jest"}}')
-    assert detect_test_command(tmp_path) == "npm test --silent"
+    assert detect_test_command(tmp_path) == NPM_TEST
 
 
 def test_changed_files_skips_junk_but_keeps_real_files(target_repo):

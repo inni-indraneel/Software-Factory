@@ -118,6 +118,67 @@
   .inbox-row .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
   code.k { background: #f3f3f6; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
 
+  /* Agents popup: the whole line, one box per agent */
+  .working.link { cursor: pointer; border-radius: 6px; padding: 1px 4px; margin: -1px -4px; }
+  .working.link:hover { background: #fff4e0; }
+  .mini { display: flex; align-items: center; gap: 4px; margin: -2px 0 10px; cursor: pointer; }
+  .mini .m { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: #f0f0f4; color: var(--muted); }
+  .mini .m.done { background: #e4f5ec; color: #1d7a45; }
+  .mini .m.cur { background: var(--progress); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+  .mini .m.bad { background: #fdecec; color: var(--blocked); }
+  .mini .ln { width: 8px; height: 2px; background: var(--line); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(232,163,61,.25); } }
+  .modal.agents { width: 1040px; max-width: 96vw; max-height: 92vh; overflow-y: auto; padding: 22px 24px 26px; }
+  .ag-head { display: flex; align-items: flex-start; gap: 12px; }
+  .ag-head h3 { margin: 0; flex: 1; font-size: 17px; line-height: 1.3; }
+  .ag-sub { color: var(--muted); font-size: 13px; margin: 4px 0 18px; }
+  .line { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 14px 2px 10px; }
+  .stage { display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; }
+  .stage .bot { font-size: 26px; line-height: 30px; height: 30px; filter: grayscale(1); opacity: .5; }
+  .stage .bot.on { filter: none; opacity: 1; animation: bob 1.2s ease-in-out infinite; }
+  .stage.done .bot { filter: none; opacity: .8; }
+  @keyframes bob { 50% { transform: translateY(-4px); } }
+  .stage .arrow-down { color: #b9b9c4; font-size: 12px; line-height: 14px; }
+  .ag-box { width: 132px; min-height: 92px; border: 2px solid var(--line); border-radius: 12px; background: #fff; padding: 10px 8px; text-align: center; cursor: pointer; position: relative; }
+  .ag-box:hover { border-color: #c9c9d6; }
+  .ag-box .nm { font-weight: 600; font-size: 13px; }
+  .ag-box .st { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .ag-box .tm { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .ag-box.cur { border-color: var(--progress); background: #fff9ee; box-shadow: 0 0 0 4px rgba(232,163,61,.18); }
+  .ag-box.done { border-color: #b9e3c9; background: #f6fcf8; }
+  .ag-box.bad { border-color: #f1b9bb; background: #fff7f7; }
+  .ag-box.sel { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ag-box .tick { position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #fff; background: var(--review); }
+  .ag-box .tick.x { background: var(--blocked); }
+  .ag-box .tick.run { background: var(--progress); }
+  .gap { display: flex; align-items: center; color: #b9b9c4; padding: 0 6px; margin-top: 44px; font-size: 18px; }
+  .ag-detail { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-top: 14px; background: #fcfcfd; }
+  .ag-detail h4 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .ag-detail .does { color: #555; font-size: 13px; margin-bottom: 12px; }
+  .ag-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; margin-bottom: 12px; }
+  .ag-cols div span { display: block; color: var(--muted); font-size: 11px; }
+  .ag-cols div b { font-size: 14px; font-weight: 600; }
+  .ag-detail table.t td, .ag-detail table.t th { font-size: 12px; padding: 5px 8px; }
+  .ag-detail .snippet { max-height: 150px; overflow: auto; margin-top: 8px; }
+  .ag-foot { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  table.t tr.sel td { background: #f1f2fd; }
+  table.t tr[data-call-log] { cursor: pointer; }
+  table.t tr[data-call-log]:hover td { background: #f7f7fb; }
+  .loghead { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; }
+  .loghead h4 { margin: 0; }
+  .livedot { width: 8px; height: 8px; border-radius: 50%; background: #3fae6a; display: inline-block; animation: pulse 1.4s ease-in-out infinite; }
+  .logbox { background: #14141a; color: #d9d9e3; border-radius: 10px; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; max-height: 300px; overflow: auto; }
+  .logbox .lg { display: flex; gap: 8px; padding: 2px 0; }
+  .logbox .at { color: #7c7c8c; flex: 0 0 60px; }
+  .logbox .ic { flex: 0 0 16px; text-align: center; }
+  .logbox .body { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+  .logbox .tool { color: #8fb4ff; } .logbox .ok { color: #6fd39a; } .logbox .bad { color: #ff8c8c; }
+  .logbox .dim { color: #8a8a99; } .logbox .say { color: #f1f1f7; }
+  .logbox details > summary { cursor: pointer; list-style: none; }
+  .logbox details > summary::-webkit-details-marker { display: none; }
+  .logbox details pre { margin: 4px 0 6px; padding: 6px 8px; background: #1d1d26; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; color: #c3c3d0; }
+  .logbox .none { color: #8a8a99; padding: 6px 2px; }
+
   /* Drawer + modal */
   .drawer { position: fixed; top: 0; right: 0; width: 520px; max-width: 95vw; height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; z-index: 10; }
   .drawer.open { transform: none; }
@@ -184,6 +245,7 @@
     <div class="toggle" id="model-toggle" title="Which model the agents use">
       <span class="lbl">Model</span>
       <button type="button" data-mode="ollama">Ollama</button>
+      <button type="button" data-mode="opencode">OpenCode free</button>
       <button type="button" data-mode="therixai">TherixAI</button>
     </div>
     <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
@@ -198,6 +260,10 @@
   <header><h2 id="d-title"></h2><button class="btn" id="d-close">Close</button></header>
   <div class="body" id="d-body"></div>
 </aside>
+
+<div class="modal-bg" id="agents-modal">
+  <div class="modal agents" id="agents-body"></div>
+</div>
 
 <div class="modal-bg" id="project-modal">
   <form class="modal" id="project-form" autocomplete="off">
@@ -304,16 +370,44 @@ function title(r) { return r.title || (r.request || "").split("\n")[0] || "Untit
 function host(url) { try { const u = new URL(url); return u.host + u.pathname.replace(/\.git$/, ""); } catch (e) { return url; } }
 function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
 
+const LINE = [
+  { key: "understand", label: "Coordinator", short: "C", stages: ["understand"], bot: "⚙️", agent: false, color: "#2b2b33", does: "Clones the repo, reads the problem statement, sets up the workspace and runs the baseline tests." },
+  { key: "plan", label: "Planner", short: "P", stages: ["plan"], bot: "🤖", agent: true, color: "#5e6ad2", does: "Reads the codebase and the request, then writes the plan: files to touch, acceptance criteria and a test plan." },
+  { key: "write_tests", label: "Test writer", short: "T", stages: ["write_tests"], bot: "🤖", agent: true, color: "#3fae6a", does: "Writes automated tests for every acceptance criterion before any code exists." },
+  { key: "implement", label: "Implementer", short: "I", stages: ["implement"], bot: "🤖", agent: true, color: "#e0673a", does: "Writes the code until the whole test suite passes. On a retry it gets the gate failures and review issues." },
+  { key: "gates", label: "Quality gates", short: "G", stages: ["gates"], bot: "🛡️", agent: false, color: "#8e6ad2", does: "Scripts check the work: tests pass, tests added, no secrets, something changed. A blocking failure sends the run back to the implementer." },
+  { key: "review", label: "Reviewer", short: "R", stages: ["review"], bot: "🤖", agent: true, color: "#d14b8f", does: "Checks the diff against the request and the engineering standards, and passes or fails it." },
+  { key: "ship", label: "Commit & push", short: "S", stages: ["commit", "push"], bot: "🚀", agent: false, color: "#2b2b33", does: "Commits the result on the run's branch and pushes it to the repo." },
+];
+const ORDER = LINE.flatMap(l => l.stages);
+function lineIndex(stage) { return LINE.findIndex(l => l.stages.includes(stage)); }
+function lineState(r, i) {
+  // done | cur | todo for step i of a run; a finished run is all done, a failed one stops where it was
+  const at = lineIndex(r.stage);
+  if (r.status === "done") return "done";
+  if (r.status === "failed") return at === -1 ? (i === 0 ? "bad" : "todo") : i < at ? "done" : i === at ? "bad" : "todo";
+  if (r.status === "queued" || at === -1) return "todo";
+  return i < at ? "done" : i === at ? "cur" : "todo";
+}
+function miniFlow(r) {
+  const parts = LINE.filter(l => ["plan", "write_tests", "implement", "review"].includes(l.key)).map(l => {
+    const st = lineState(r, LINE.indexOf(l));
+    return `<span class="m ${st}" title="${esc(l.label)}">${st === "done" ? "✓" : l.short}</span>`;
+  });
+  return `<div class="mini" data-agents="${esc(r.id)}" title="See all agents on this run">${parts.join('<span class="ln"></span>')}</div>`;
+}
+
 function cardHTML(r) {
   const role = ROLE[r.stage] || "Coordinator";
   const working = r.status === "running"
-    ? `<span class="working"><span class="spin"></span>Working · ${esc(role)}</span>` : "";
+    ? `<span class="working link" data-agents="${esc(r.id)}" title="See all agents on this run"><span class="spin"></span>Working · ${esc(role)}</span>` : "";
   const attempt = r.attempt ? `<span class="chip">Attempt ${r.attempt}</span>` : "";
   const reason = r.status === "failed" && r.error ? `<div class="reason">⛔ ${esc(r.error)}</div>` : "";
   return `<div class="card" data-id="${esc(r.id)}">
     <div class="top"><span class="prio ${prio(r)}"><i></i><i></i><i></i></span><span>${esc(r.id)}</span><span class="spacer"></span>${working}</div>
     <h3>${esc(title(r))}</h3>
     <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.kind === "change" ? '<span class="chip">✎ Change</span>' : ""}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
+    ${r.status === "running" ? miniFlow(r) : ""}
     <div class="foot"><span class="who" style="background:${ROLE_COLOR[role] || "#2b2b33"}">${esc(role[0])}</span><span>${esc(role)}</span><span class="spacer"></span><span>${fmt(r.usage.tokens_in + r.usage.tokens_out)} tok · Updated ${ago(r.updated_at)}</span></div>
     ${reason}</div>`;
 }
@@ -502,8 +596,9 @@ function pageSettings() {
   return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
     <table class="t">
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
-      <tr><td>Model toggle</td><td>${settings ? `<b>${settings.model_mode === "therixai" ? "TherixAI" : "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
+      <tr><td>Model toggle</td><td>${settings ? `<b>${({ therixai: "TherixAI", opencode: "OpenCode free" })[settings.model_mode] || "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
       <tr><td><code class="k">model</code></td><td>${esc((settings && settings.models.ollama) || "-")}</td><td>The local Ollama model, in opencode's provider/model form.</td></tr>
+      <tr><td><code class="k">free_model</code></td><td>${esc((settings && settings.models.opencode) || "-")}</td><td>A free hosted model through opencode's own provider (OpenCode Zen). No token needed. Other choices: <code class="k">opencode models</code>.</td></tr>
       <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
       <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
@@ -515,9 +610,201 @@ function pageSettings() {
     <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
 }
 
+// ---- Agents popup ----
+let agentsRun = null;   // run id shown in the popup
+let agentsSel = null;   // selected step key; null follows whichever agent is working
+let agentsData = null;  // the run with its events
+let agentsLogTarget = null;  // { log, running } for the call shown right now
+let agentsCall = null;  // log name of the call whose log is shown; null follows the running/latest call
+let agentsLog = { run: null, name: null, entries: [], after: 0, missing: false, busy: false };
+
+function agentCalls(events) {
+  // One entry per agent call, pairing agent_start with agent_end per role, in order.
+  const calls = [], open = {};
+  (events || []).forEach(e => {
+    if (e.type === "agent_start") { const c = { role: e.role, attempt: e.attempt, followup: e.followup, model: e.model, start: e.ts, running: true, log: e.log }; calls.push(c); (open[e.role] = open[e.role] || []).push(c); }
+    else if (e.type === "agent_end") {
+      const c = (open[e.role] || []).shift() || { role: e.role, start: e.ts };
+      if (!calls.includes(c)) calls.push(c);
+      Object.assign(c, { running: false, ok: e.ok, duration: e.duration_s, tin: e.tokens_in, tout: e.tokens_out, tools: e.tool_calls, error: e.error, output: e.output, model: e.model || c.model, attempt: e.attempt ?? c.attempt });
+    }
+  });
+  return calls;
+}
+const ROLE_KEY = { planner: "plan", tester: "write_tests", implementer: "implement", reviewer: "review" };
+function secs(n) { n = Math.round(n || 0); return n >= 60 ? `${Math.floor(n / 60)}m ${n % 60}s` : `${n}s`; }
+
+async function openAgents(runId) {
+  agentsRun = runId; agentsSel = null; agentsCall = null;
+  agentsLog = { run: null, name: null, entries: [], after: 0, missing: false, busy: false };
+  document.getElementById("agents-modal").classList.add("open");
+  await refreshAgents();
+}
+function closeAgents() { agentsRun = null; agentsCall = null; document.getElementById("agents-modal").classList.remove("open"); }
+async function refreshAgents() {
+  if (!agentsRun) return;
+  let r = runs.find(x => x.id === agentsRun);
+  if (!r) return;
+  if (LIVE) {
+    try { const res = await fetch(`/api/runs/${encodeURIComponent(agentsRun)}`); if (res.ok) r = await res.json(); } catch (e) { /* keep last */ }
+  }
+  agentsData = r;
+  renderAgents();
+}
+
+function renderAgents() {
+  const r = agentsData;
+  if (!r || !agentsRun) return;
+  const events = r.events || [];
+  const calls = agentCalls(events);
+  const byKey = {};
+  calls.forEach(c => { const k = ROLE_KEY[c.role]; if (k) (byKey[k] = byKey[k] || []).push(c); });
+  const working = r.status === "running" ? LINE[lineIndex(r.stage)] : null;
+  const selKey = agentsSel || (working ? working.key : (LINE[lineIndex(r.stage)] || LINE[LINE.length - 1]).key);
+
+  const now = Date.now();
+  const boxes = LINE.map((l, i) => {
+    const st = lineState(r, i);
+    const cs = byKey[l.key] || [];
+    const live = cs.find(c => c.running);
+    const total = cs.reduce((a, c) => a + (c.duration || 0), 0) + (live ? (now - new Date(live.start).getTime()) / 1000 : 0);
+    const failedCall = cs.length && cs.every(c => c.ok === false);
+    const cls = st === "cur" ? "cur" : st === "done" ? "done" : st === "bad" || failedCall ? "bad" : "";
+    const status = st === "cur" ? (l.agent ? "Working now" : "Running") : st === "done" ? "Done" : st === "bad" ? "Stopped here" : "Waiting";
+    const tick = st === "done" ? '<span class="tick">✓</span>' : st === "bad" ? '<span class="tick x">✗</span>' : st === "cur" ? '<span class="tick run">…</span>' : "";
+    const timing = l.agent ? (cs.length ? `${cs.length} call${cs.length === 1 ? "" : "s"} · ${secs(total)}` : "") : "";
+    return `<div class="stage ${cls}">
+      <div class="bot ${st === "cur" ? "on" : ""}">${l.bot}</div><div class="arrow-down">▼</div>
+      <div class="ag-box ${cls} ${selKey === l.key ? "sel" : ""}" data-agent-step="${l.key}">${tick}
+        <div class="nm" style="color:${l.color}">${esc(l.label)}</div><div class="st">${status}</div><div class="tm">${timing}</div></div></div>`;
+  }).join('<div class="gap">→</div>');
+
+  const l = LINE.find(x => x.key === selKey);
+  const cs = byKey[l.key] || [];
+  const u = cs.reduce((a, c) => ({ tin: a.tin + (c.tin || 0), tout: a.tout + (c.tout || 0), tools: a.tools + (c.tools || 0), secs: a.secs + (c.duration || 0) }), { tin: 0, tout: 0, tools: 0, secs: 0 });
+  const live = cs.find(c => c.running);
+  const shownCall = cs.find(c => c.log && c.log === agentsCall) || live || cs[cs.length - 1];
+  agentsLogTarget = shownCall ? { log: shownCall.log || null, running: !!shownCall.running } : null;
+  const model = (live || cs[cs.length - 1] || {}).model;
+  const i = LINE.indexOf(l), st = lineState(r, i);
+  const earlier = l.key === "gates" && st === "todo" && (r.gates || []).length;  // retry in progress
+  const stateText = st === "cur" ? (l.agent ? `Working on ${esc(r.id)} now` : `Running for ${esc(r.id)}`) : st === "done" ? "Finished" : st === "bad" ? "The run stopped here" : earlier ? "Waiting · showing the last attempt" : "Not started yet";
+  let body = "";
+  if (l.agent) {
+    body += `<div class="ag-cols">
+      <div><span>Model</span><b>${model ? modelLabel(model) : "-"}</b></div>
+      <div><span>Calls on this run</span><b>${cs.length}</b></div>
+      <div><span>Time</span><b>${secs(u.secs + (live ? (now - new Date(live.start).getTime()) / 1000 : 0))}${live ? " (running)" : ""}</b></div>
+      <div><span>Tokens in / out</span><b>${fmt(u.tin)} / ${fmt(u.tout)}</b></div>
+      <div><span>Tool calls</span><b>${u.tools}</b></div>
+      <div><span>Attempt</span><b>${r.attempt || "-"}</b></div>
+    </div>`;
+    if (cs.length) body += `<table class="t"><tr><th>#</th><th>Attempt</th><th>Started</th><th>Time</th><th>Tokens in / out</th><th>Tools</th><th>Result</th></tr>${cs.map((c, n) => `<tr data-call-log="${esc(c.log || "")}" class="${c === shownCall ? "sel" : ""}" title="Show this call's log"><td>${n + 1}${c.followup ? " ↻" : ""}</td><td>${c.attempt ?? "-"}</td><td>${esc((c.start || "").slice(11, 19))}</td><td>${c.running ? secs((now - new Date(c.start).getTime()) / 1000) + " …" : secs(c.duration)}</td><td>${fmt(c.tin || 0)} / ${fmt(c.tout || 0)}</td><td>${c.tools ?? "-"}</td><td>${c.running ? '<span class="pill on">working</span>' : c.ok ? '<span class="pill ok">ok</span>' : `<span class="pill bad">${esc((c.error || "failed").slice(0, 60))}</span>`}</td></tr>`).join("")}</table>
+      <div class="hint" style="margin-top:6px">↻ marks a follow-up turn in the same session, used when a reply had no usable JSON.</div>`;
+    body += `<div class="loghead"><h4>Log</h4>${shownCall && shownCall.running ? '<span class="pill ok"><span class="livedot"></span> live</span>' : ""}<span class="hint" id="ag-log-meta"></span></div><div class="logbox" id="ag-log"></div>`;
+    const last = [...cs].reverse().find(c => c.output);
+    if (last) body += `<h4 style="margin:12px 0 0">Final output</h4><div class="snippet">${esc(last.output.slice(-900))}</div>`;
+    if (l.key === "plan" && r.plan) body += `<h4 style="margin:12px 0 4px">Plan</h4><div class="snippet">${esc(r.plan.summary || "")}${(r.plan.files || []).length ? "\nFiles: " + esc(r.plan.files.join(", ")) : ""}${(r.plan.acceptance_criteria || []).map(a => "\n✓ " + esc(a)).join("")}</div>`;
+    if (l.key === "review" && r.review) body += `<h4 style="margin:12px 0 4px">Verdict: ${esc(r.review.verdict)}</h4>${(r.review.issues || []).length ? `<div class="snippet">${r.review.issues.map(x => "· " + esc(x)).join("\n")}</div>` : ""}`;
+    if (!cs.length) body += '<div class="empty">This agent has not been called yet.</div>';
+  } else if (l.key === "gates") {
+    const gs = r.gates || [];
+    body += gs.length ? `<table class="t"><tr><th>Gate</th><th>Result</th><th>Detail</th></tr>${gs.map(g => `<tr><td><b>${esc(g.name)}</b></td><td>${g.passed ? '<span class="pill ok">pass</span>' : g.blocking ? '<span class="pill bad">fail</span>' : '<span class="pill on">warn</span>'}</td><td>${esc((g.detail || "").split("\n")[0].slice(0, 140))}</td></tr>`).join("")}</table><div class="hint" style="margin-top:6px">Results from the last attempt (${r.attempt || "-"}). No human gates: scripts decide pass or fail.</div>` : '<div class="empty">No gates have run yet.</div>';
+  } else if (l.key === "understand") {
+    const ev = t => events.find(e => e.type === t);
+    const cloned = ev("cloned"), base = ev("base") || ev("base_fallback"), tc = r.test_command;
+    body += `<div class="ag-cols">
+      <div><span>Repo</span><b style="word-break:break-all">${esc(r.repo)}</b></div>
+      <div><span>Branch</span><b>${esc(r.branch)}</b></div>
+      <div><span>Started from</span><b>${esc(r.base_branch || (cloned && cloned.base) || "-")}</b></div>
+      <div><span>Test command</span><b style="word-break:break-all">${esc(tc || "not detected yet")}</b></div>
+      ${r.problem_path ? `<div><span>Problem statement</span><b>${esc(r.problem_path)}</b></div>` : ""}
+    </div>`;
+  } else {
+    body += `<div class="ag-cols"><div><span>Branch</span><b>${esc(r.branch)}</b></div><div><span>Commit</span><b>${r.commit ? esc(r.commit.slice(0, 10)) : "-"}</b></div><div><span>Pushed</span><b>${r.pushed ? "yes" : r.project_id ? "not yet" : "local run"}</b></div></div>`;
+  }
+
+  document.getElementById("agents-body").innerHTML = `
+    <div class="ag-head"><h3>${esc(r.id)} · ${esc(title(r))}</h3><button class="btn" id="agents-close">Close</button></div>
+    <div class="ag-sub">Agents do the work. Automated gates provide the checks, so the line runs with no human steps. Click an agent for details.</div>
+    <div class="line">${boxes}</div>
+    <div class="ag-detail"><h4><span class="who" style="background:${l.color}">${esc(l.short)}</span>${esc(l.label)} <span class="pill ${st === "cur" ? "on" : st === "done" ? "ok" : st === "bad" ? "bad" : ""}">${stateText}</span></h4>
+      <div class="does">${esc(l.does)}</div>${body}</div>
+    <div class="ag-foot">${esc(r.status)}${r.status === "running" ? " · updates every 3 seconds" : ""} · ${esc(r.project)}</div>`;
+  renderLogBox();
+  syncLog();
+}
+
+const DEMO_LOGS = {
+  "04-implementer.jsonl": [
+    { kind: "tool", at: "07:42:03", tool: "read", summary: "src/app.js", status: "completed", ms: 12, output: "const express = require('express');\nconst app = express();" },
+    { kind: "text", at: "07:42:19", text: "The app has no rate limiting. I will add a token-bucket middleware and apply it to every route." },
+    { kind: "tool", at: "07:42:40", tool: "write", summary: "src/rateLimit.js (1204 characters)", status: "completed", ms: 8, output: "" },
+    { kind: "tool", at: "07:43:02", tool: "bash", summary: "npm test --silent", status: "completed", ms: 4210, output: "FAIL tests/rateLimit.test.js\n  ● returns 429 after 100 requests\n    expected 429, received 200" },
+    { kind: "step", at: "07:43:03", tokens_in: 17200, tokens_out: 410, reason: "tool-calls" },
+    { kind: "text", at: "07:43:20", text: "The limiter is not applied before the routes. Moving app.use(rateLimit) above them." },
+    { kind: "tool", at: "07:43:41", tool: "edit", summary: "src/app.js", status: "completed", ms: 6, output: "" },
+  ],
+};
+
+function renderLogBox() {
+  const box = document.getElementById("ag-log");
+  if (!box) return;
+  const stick = box.dataset.ready ? box.scrollHeight - box.scrollTop - box.clientHeight < 40 : true;
+  const before = box.scrollTop;
+  const rows = agentsLog.entries.map(e => {
+    const at = `<span class="at">${esc(e.at || "")}</span>`;
+    if (e.kind === "tool") {
+      const ok = e.status === "completed", cls = ok ? "ok" : e.status === "error" ? "bad" : "dim";
+      const head = `<span class="tool">${esc(e.tool)}</span> ${esc(e.summary)} <span class="${cls}">${ok ? "✓" : e.status === "error" ? "✗" : "…"}${e.ms != null ? " " + e.ms + "ms" : ""}</span>${e.error ? ` <span class="bad">${esc(e.error)}</span>` : ""}`;
+      const inner = e.output ? `<details><summary>${head}</summary><pre>${esc(e.output)}</pre></details>` : head;
+      return `<div class="lg">${at}<span class="ic">🔧</span><span class="body">${inner}</span></div>`;
+    }
+    if (e.kind === "text") return `<div class="lg">${at}<span class="ic">💬</span><span class="body say">${esc(e.text)}</span></div>`;
+    if (e.kind === "thinking") return `<div class="lg">${at}<span class="ic">💭</span><span class="body dim">${esc(e.text)}</span></div>`;
+    if (e.kind === "step") return `<div class="lg">${at}<span class="ic">⚡</span><span class="body dim">step done · ${fmt(e.tokens_in)} in / ${fmt(e.tokens_out)} out${e.reason ? " · " + esc(e.reason) : ""}</span></div>`;
+    if (e.kind === "error") return `<div class="lg">${at}<span class="ic">⛔</span><span class="body bad">${esc(e.text)}</span></div>`;
+    return `<div class="lg">${at}<span class="ic">·</span><span class="body dim">${esc(e.text)}</span></div>`;
+  });
+  let note = "";
+  if (!agentsLogTarget) note = "This agent has not been called yet.";
+  else if (!agentsLogTarget.log || agentsLog.missing) note = agentsLogTarget.running
+    ? "No live log for this call: it started before live logs were added. Calls that start after the next factory restart are logged live."
+    : "No log was recorded for this call (it ran before live logs were added).";
+  else if (!rows.length) note = agentsLogTarget.running ? "Waiting for the agent's first event..." : "This call wrote no events.";
+  box.innerHTML = rows.join("") || `<div class="none">${esc(note)}</div>`;
+  box.dataset.ready = "1";
+  box.scrollTop = stick ? box.scrollHeight : before;
+  const meta = document.getElementById("ag-log-meta");
+  if (meta) meta.textContent = agentsLog.entries.length ? `${agentsLog.entries.length} events · click a tool to see its output` : "";
+}
+
+async function syncLog() {
+  if (!agentsRun || !agentsLogTarget) { renderLogBox(); return; }
+  const target = agentsLogTarget;
+  if (agentsLog.run !== agentsRun || agentsLog.name !== target.log) {
+    agentsLog = { run: agentsRun, name: target.log, entries: [], after: 0, missing: false, busy: false };
+  }
+  if (!target.log) { renderLogBox(); return; }
+  if (agentsLog.busy || (agentsLog.done && !target.running)) { renderLogBox(); return; }
+  agentsLog.busy = true;
+  try {
+    if (!LIVE) { agentsLog.entries = DEMO_LOGS[target.log] || []; agentsLog.missing = !DEMO_LOGS[target.log]; return; }
+    const res = await fetch(`/api/runs/${encodeURIComponent(agentsRun)}/logs/${encodeURIComponent(target.log)}?after=${agentsLog.after}`);
+    if (res.status === 404) { agentsLog.missing = true; return; }
+    if (!res.ok) return;
+    const data = await res.json();
+    agentsLog.missing = false;
+    if (data.entries.length) agentsLog.entries = agentsLog.entries.concat(data.entries);
+    agentsLog.after = data.next;
+    if (!target.running && !data.entries.length) agentsLog.done = true;  // a finished call: nothing more will come
+  } catch (e) { /* try again next tick */ }
+  finally { agentsLog.busy = false; renderLogBox(); }
+}
+
 function modelLabel(m) {
   if (!m) return "";
-  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : "";
+  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : m.startsWith("opencode/") ? "OpenCode free" : "";
   return `<b>${esc(m.split("/").slice(1).join("/") || m)}</b>${where ? ` <span class="pill">${where}</span>` : ""}`;
 }
 function modelInfo(r, events) {
@@ -557,12 +844,14 @@ async function renderDrawer() {
       ${r.kind === "change" ? `<dt>Type</dt><dd>Change request</dd>` : ""}
       ${r.project_id && (r.base_branch || r.base) ? `<dt>Builds on</dt><dd>${esc(r.base_branch || (r.base === "latest" ? "latest shipped work (resolved when it starts)" : r.base))}</dd>` : ""}
       <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
+      <dt>Path</dt><dd>${r.workspace ? `<code style="word-break:break-all">${esc(r.workspace)}</code> <button type="button" data-copy="${esc(r.workspace)}" style="font-size:11px;padding:1px 6px;cursor:pointer">Copy</button>` : "-"}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
       <dt>Model</dt><dd>${modelInfo(r, events)}</dd>
       ${r.error ? `<dt>Error</dt><dd style="color:var(--blocked)">${esc(r.error)}</dd>` : ""}
     </dl>
     ${r.project_id && r.status === "done" && r.pushed && changeSupported() ? `<button class="btn" data-change-on="${esc(r.id)}" style="margin-bottom:8px">✎ Add a change request on this</button>` : ""}
+    <button class="btn" data-agents="${esc(r.id)}" style="margin-bottom:8px">🤖 View agents</button>
     <h4>Plan</h4>${plan}
     <h4>Gates (last attempt)</h4>${gates}
     <h4>Review</h4>${review}
@@ -593,6 +882,7 @@ function renderToggle() {
     b.disabled = mode === "therixai" && !settings.therixai_ready;
     b.title = mode === "therixai"
       ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
+      : mode === "opencode" ? `${settings.models.opencode}, free through opencode`
       : `${settings.models.ollama} on this machine`;
   });
   box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;
@@ -638,8 +928,20 @@ async function startProjectRun(id, request, base) {
 }
 
 document.addEventListener("click", async e => {
+  const agBtn = e.target.closest("[data-agents]");
+  if (agBtn) { e.stopPropagation(); openAgents(agBtn.dataset.agents); return; }
+  const agStep = e.target.closest("[data-agent-step]");
+  if (agStep) { agentsSel = agentsSel === agStep.dataset.agentStep ? null : agStep.dataset.agentStep; agentsCall = null; renderAgents(); return; }
+  const callRow = e.target.closest("tr[data-call-log]");
+  if (callRow && agentsRun) { agentsCall = callRow.dataset.callLog || null; renderAgents(); return; }
+  if (e.target.closest("#agents-close") || e.target.id === "agents-modal") { closeAgents(); return; }
   const modeBtn = e.target.closest("#model-toggle button[data-mode]");
   if (modeBtn) { setModelMode(modeBtn.dataset.mode); return; }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    navigator.clipboard.writeText(copy.dataset.copy).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1200); });
+    return;
+  }
   const rail = e.target.closest(".rail-item[data-page]");
   if (rail) { showPage(rail.dataset.page); return; }
   if (e.target.closest("a[data-open]")) e.preventDefault();
@@ -672,6 +974,7 @@ document.addEventListener("click", async e => {
     render();
   }
 });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && agentsRun) closeAgents(); });
 document.getElementById("d-close").onclick = () => { openId = null; document.getElementById("drawer").classList.remove("open"); };
 const modal = document.getElementById("modal");
 const target = document.getElementById("f-target");
@@ -769,6 +1072,8 @@ if (LIVE) {
   load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000);
   loadSettings(); setInterval(loadSettings, 15000);
   setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
+  setInterval(refreshAgents, 3000);
+  setInterval(() => { if (agentsRun && agentsLogTarget && agentsLogTarget.running) syncLog(); }, 1500);
 }
 else {
   document.getElementById("demo-banner").hidden = false;
@@ -778,7 +1083,19 @@ else {
   runs = [
     { id: "RUN-006", title: "Invoice service: monthly billing API", request: "", project: "Invoice service", project_id: "invoice-service", problem_path: "PROBLEM_STATEMENT.md", branch: "factory/run-006", status: "done", stage: "done", attempt: 1, pushed: true, usage: usage(98000, 3600, 640, 5), updated_at: t(15) },
     { id: "RUN-005", request: "Add CSV export to the invoices table", project: "billing", status: "queued", stage: "queued", attempt: 0, usage: usage(0, 0, 0, 0), updated_at: t(2) },
-    { id: "RUN-004", request: "Add rate limiting to the public API", project: "public-api", status: "running", stage: "implement", attempt: 2, usage: usage(61000, 2400, 410, 4), updated_at: t(1) },
+    { id: "RUN-004", request: "Add rate limiting to the public API", project: "public-api", repo: "https://github.com/acme/public-api.git", project_id: "public-api", branch: "factory/run-004", status: "running", stage: "implement", attempt: 2, test_command: "npm test --silent", usage: usage(61000, 2400, 410, 4), updated_at: t(1),
+      plan: { summary: "Add a token-bucket rate limiter middleware and apply it to all routes.", files: ["src/rateLimit.js", "src/app.js"], acceptance_criteria: ["Returns 429 after 100 requests a minute", "Limit is per API key"] },
+      gates: [{ name: "has-changes", passed: true, blocking: true, detail: "3 file(s) changed." }, { name: "tests", passed: false, blocking: true, detail: "`npm test --silent` exited 1." }, { name: "tests-added", passed: true, blocking: true, detail: "Test files changed: tests/rateLimit.test.js" }],
+      events: [
+        { ts: t(14), type: "agent_start", role: "planner", attempt: 0, model: "therixai/qwen3-coder-next" },
+        { ts: t(13), type: "agent_end", role: "planner", attempt: 0, ok: true, duration_s: 62, tokens_in: 17800, tokens_out: 410, tool_calls: 6, model: "therixai/qwen3-coder-next", output: '{"summary": "Add a token-bucket rate limiter..."}' },
+        { ts: t(13), type: "agent_start", role: "tester", attempt: 0, model: "therixai/qwen3-coder-next" },
+        { ts: t(10), type: "agent_end", role: "tester", attempt: 0, ok: true, duration_s: 171, tokens_in: 22400, tokens_out: 880, tool_calls: 9, model: "therixai/qwen3-coder-next", output: "Wrote tests/rateLimit.test.js covering the 429 case." },
+        { ts: t(10), type: "agent_start", role: "implementer", attempt: 1, model: "therixai/qwen3-coder-next" },
+        { ts: t(6), type: "agent_end", role: "implementer", attempt: 1, ok: true, duration_s: 233, tokens_in: 31000, tokens_out: 1100, tool_calls: 14, model: "therixai/qwen3-coder-next", output: "Implemented src/rateLimit.js and applied it in src/app.js." },
+        { ts: t(5), type: "attempt_failed", attempt: 1, reason: "gates" },
+        { ts: t(1), type: "agent_start", role: "implementer", attempt: 2, model: "therixai/qwen3-coder-next", log: "04-implementer.jsonl" },
+      ] },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },
     { id: "RUN-002", request: "Fix timezone bug in monthly invoice dates", project: "billing", status: "failed", stage: "failed", attempt: 3, error: "Checks still failing after 3 attempts.", usage: usage(120000, 5200, 900, 8), updated_at: t(40) },
     { id: "RUN-001", request: "Add a /health endpoint", project: "public-api", status: "done", stage: "done", attempt: 1, commit: "db1c272aa1", usage: usage(52000, 1900, 300, 4), updated_at: t(90) },

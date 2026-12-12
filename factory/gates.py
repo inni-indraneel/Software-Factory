@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
@@ -24,10 +25,21 @@ def _tail(text: str, limit: int = 3000) -> str:
     return text if len(text) <= limit else "..." + text[-limit:]
 
 
+NO_TEST_COMMAND = (
+    "No test command was found, so the tests could not run. The factory looks for a test "
+    "script at the repo root or one folder down: package.json \"scripts\": {\"test\": ...}, "
+    "pyproject.toml / pytest.ini, go.mod, Cargo.toml or a Makefile `test` target. Add one: "
+    "either a root test script that runs every package's tests, or a test script in each "
+    "package folder (for example backend/ and frontend/)."
+)
+
+
 def command_gate(name: str, command: str | None, workdir: Path, timeout: int) -> GateResult:
     if not command:
-        return GateResult(name, False, True, "No command configured or detected.")
-    result = procs.run(command, shell=True, cwd=workdir, timeout=timeout)
+        return GateResult(name, False, True, NO_TEST_COMMAND)
+    # CI=true makes test runners (React, Jest, Vitest) run once instead of waiting in watch mode.
+    result = procs.run(command, shell=True, cwd=workdir, timeout=timeout,
+                       env={**os.environ, "CI": "true"})
     output = _tail(result.stdout + result.stderr)
     if result.timed_out:
         return GateResult(name, False, True, f"`{command}` timed out after {timeout}s.\n{output}")
