@@ -11,6 +11,7 @@
     --blocked: #e5484d; --done: #5e6ad2; --high: #e5484d; --med: #e8a33d; --low: #5b8def;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
@@ -83,6 +84,35 @@
   .who { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex-shrink: 0; }
   .reason { color: var(--blocked); font-size: 12px; margin-top: 8px; }
 
+  /* Pages (Inbox, Agents, Gates, Auto, Help, Settings) */
+  .page { flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 0; padding: 8px 24px 28px; }
+  .page h2 { font-size: 15px; margin: 18px 0 10px; }
+  .page p, .page li { color: #3c3c46; line-height: 1.55; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
+  .tile h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .tile .sub2 { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .tile .stat { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .tile .stat:last-child { border-bottom: none; }
+  .tile .snippet { font-size: 12px; color: #555; background: #f6f6f8; border-radius: 6px; padding: 6px 8px; margin-top: 8px; max-height: 72px; overflow: hidden; white-space: pre-wrap; }
+  .pill { font-size: 11px; border-radius: 999px; padding: 2px 8px; background: #f0f0f4; color: var(--muted); }
+  .pill.on { background: #fff4e0; color: #a66300; } .pill.ok { background: #e8f6ee; color: #1d7a45; } .pill.bad { background: #fdecec; color: var(--blocked); }
+  table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.t th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.t td { padding: 8px; border-bottom: 1px solid #f0f0f3; vertical-align: top; }
+  table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #fafafc; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 4px; }
+  .flow .st { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #fff; }
+  .flow .st.cur { border-color: var(--progress); background: #fff8eb; font-weight: 600; }
+  .flow .st.past { color: var(--muted); }
+  .flow .arrow { color: var(--muted); }
+  .inbox-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 6px; border-bottom: 1px solid #f0f0f3; cursor: pointer; }
+  .inbox-row:hover { background: #fafafc; }
+  .inbox-row .what { flex: 1; min-width: 0; }
+  .inbox-row .what b { font-weight: 500; }
+  .inbox-row .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  code.k { background: #f3f3f6; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+
   /* Drawer + modal */
   .drawer { position: fixed; top: 0; right: 0; width: 520px; max-width: 95vw; height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; z-index: 10; }
   .drawer.open { transform: none; }
@@ -121,14 +151,14 @@
 
 <nav class="rail">
   <div class="workspace">F</div>
-  <div class="rail-item"><span class="ic">✉</span>Inbox<span class="badge" id="inbox-badge" hidden></span></div>
-  <div class="rail-item active"><span class="ic">▤</span>Runs</div>
-  <div class="rail-item"><span class="ic">◎</span>Agents</div>
-  <div class="rail-item"><span class="ic">◇</span>Gates</div>
-  <div class="rail-item"><span class="ic">⚡</span>Auto</div>
+  <div class="rail-item" data-page="inbox"><span class="ic">✉</span>Inbox<span class="badge" id="inbox-badge" hidden></span></div>
+  <div class="rail-item active" data-page="runs"><span class="ic">▤</span>Runs</div>
+  <div class="rail-item" data-page="agents"><span class="ic">◎</span>Agents</div>
+  <div class="rail-item" data-page="gates"><span class="ic">◇</span>Gates</div>
+  <div class="rail-item" data-page="auto"><span class="ic">⚡</span>Auto</div>
   <div class="spacer"></div>
-  <div class="rail-item"><span class="ic">?</span>Help</div>
-  <div class="rail-item"><span class="ic">⚙</span>Settings</div>
+  <div class="rail-item" data-page="help"><span class="ic">?</span>Help</div>
+  <div class="rail-item" data-page="settings"><span class="ic">⚙</span>Settings</div>
 </nav>
 
 <aside class="sidebar">
@@ -151,6 +181,7 @@
     <button class="btn primary" id="new-run-btn">+ New run</button>
   </div>
   <div class="board" id="board"></div>
+  <div class="page" id="page" hidden></div>
 </main>
 
 <aside class="drawer" id="drawer">
@@ -215,6 +246,25 @@ const COLUMNS = [
 
 let runs = [];
 let projects = [];
+let page = "runs";
+let health = null;
+const detailCache = {};  // run id -> run with events (finished runs are cached for good)
+const PAGE_TITLES = { inbox: "Inbox", agents: "Agents", gates: "Gates", auto: "Automation", help: "Help", settings: "Settings" };
+const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"];
+const AGENTS = [
+  { role: "planner", name: "Planner", stage: "plan", color: "#5e6ad2", does: "Reads the codebase and the request, then writes the plan: files to touch, acceptance criteria and a test plan." },
+  { role: "tester", name: "Test writer", stage: "write_tests", color: "#3fae6a", does: "Writes automated tests for every acceptance criterion before any code is written." },
+  { role: "implementer", name: "Implementer", stage: "implement", color: "#e0673a", does: "Writes the code until the whole test suite passes. Gets the gate failures and review issues on a retry." },
+  { role: "reviewer", name: "Reviewer", stage: "review", color: "#d14b8f", does: "Checks the diff against the request and the engineering standards, and passes or fails it." },
+];
+const GATES = [
+  { name: "has-changes", blocking: true, does: "The agents changed something." },
+  { name: "tests", blocking: true, does: "The repo's test command exits 0." },
+  { name: "tests-added", blocking: true, does: "At least one test file was added or changed." },
+  { name: "no-secrets", blocking: true, does: "No secret patterns (keys, tokens, passwords) in added lines." },
+  { name: "lint", blocking: true, does: "The lint command exits 0 (only if lint_command is set)." },
+  { name: "scope", blocking: false, does: "Non-test changes stay in the files the plan named (warning only)." },
+];
 let view = "all";
 let openId = null;
 
@@ -301,6 +351,149 @@ function render() {
     </div>
     <div class="sub">${g.runs.slice(0, 6).map(runRow).join("")}</div>`).join("") || '<div class="empty">No projects yet. Use + to add a git repo.</div>';
   if (openId) renderDrawer();
+  renderPage();
+}
+
+async function loadDetails() {
+  if (!LIVE) return;
+  await Promise.all(runs.map(async r => {
+    const cached = detailCache[r.id];
+    if (cached && cached.status !== "running" && cached.status !== "queued" && cached.updated_at === r.updated_at) return;
+    try { const res = await fetch(`/api/runs/${encodeURIComponent(r.id)}`); if (res.ok) detailCache[r.id] = await res.json(); } catch (e) { /* try next tick */ }
+  }));
+}
+
+function showPage(name) {
+  page = name;
+  document.querySelectorAll(".rail-item[data-page]").forEach(n => n.classList.toggle("active", n.dataset.page === name));
+  const isRuns = name === "runs";
+  document.getElementById("board").hidden = !isRuns;
+  document.getElementById("page").hidden = isRuns;
+  render();
+  if (["agents", "inbox"].includes(name)) loadDetails().then(renderPage);
+}
+
+function renderPage() {
+  if (page === "runs") return;
+  document.getElementById("view-title").textContent = PAGE_TITLES[page];
+  document.getElementById("board-count").textContent = "";
+  const el = document.getElementById("page");
+  const scroll = el.scrollTop;
+  el.innerHTML = ({ inbox: pageInbox, agents: pageAgents, gates: pageGates, auto: pageAuto, help: pageHelp, settings: pageSettings }[page])();
+  el.scrollTop = scroll;
+}
+
+function runLink(r) { return `<a href="#" data-open="${esc(r.id)}">${esc(r.id)}</a>`; }
+
+function pageInbox() {
+  const failed = runs.filter(r => r.status === "failed");
+  const running = runs.filter(r => r.status === "running" || r.status === "queued");
+  const shipped = runs.filter(r => r.status === "done");
+  const row = (r, icon, why) => `<div class="inbox-row" data-open="${esc(r.id)}"><span>${icon}</span>
+    <div class="what"><b>${esc(r.id)} · ${esc(title(r))}</b><div class="why">${why}</div></div>
+    <span class="pill">${ago(r.updated_at)}</span></div>`;
+  const section = (head, items, empty) => `<h2>${head} <span class="pill">${items.length}</span></h2>${items.join("") || `<div class="empty">${empty}</div>`}`;
+  return section("Needs attention", failed.map(r => row(r, "⛔", esc(r.error || "Failed"))), "Nothing is blocked.")
+    + section("In progress", running.map(r => row(r, "◐", `${esc(ROLE[r.stage] || r.stage)} · stage ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}`)), "Nothing is running.")
+    + section("Shipped", shipped.map(r => row(r, "✓", `Committed ${r.commit ? "<code class='k'>" + esc(r.commit.slice(0, 8)) + "</code>" : ""} on <code class="k">${esc(r.branch || "")}</code>${r.pushed ? " · pushed to the repo" : ""}`)), "Nothing shipped yet.");
+}
+
+function pageAgents() {
+  const current = runs.find(r => r.status === "running");
+  const stats = {};
+  AGENTS.forEach(a => stats[a.role] = { calls: 0, secs: 0, tin: 0, tout: 0, tools: 0, last: null });
+  Object.values(detailCache).forEach(d => (d.events || []).forEach(e => {
+    if (e.type !== "agent_end" || !stats[e.role]) return;
+    const s = stats[e.role];
+    s.calls++; s.secs += e.duration_s || 0; s.tin += e.tokens_in || 0; s.tout += e.tokens_out || 0; s.tools += e.tool_calls || 0;
+    if (!s.last || (e.ts || "") >= (s.last.ts || "")) s.last = { run: d.id, ts: e.ts, output: e.output, ok: e.ok };
+  }));
+  const model = (health && health.model) || "local model";
+  const tiles = AGENTS.map(a => {
+    const s = stats[a.role];
+    const busy = current && current.stage === a.stage;
+    const state = busy ? `<span class="pill on">Working on ${esc(current.id)}</span>` : '<span class="pill">Idle</span>';
+    const avg = s.calls ? Math.round(s.secs / s.calls) + "s" : "-";
+    return `<div class="tile"><h3><span class="who" style="background:${a.color}">${a.name[0]}</span>${a.name} ${state}</h3>
+      <div class="sub2">${esc(a.does)}</div>
+      <div class="stat"><span>Calls</span><b>${s.calls}</b></div>
+      <div class="stat"><span>Average time</span><b>${avg}</b></div>
+      <div class="stat"><span>Tokens in / out</span><b>${fmt(s.tin)} / ${fmt(s.tout)}</b></div>
+      <div class="stat"><span>Tool calls</span><b>${s.tools}</b></div>
+      ${s.last ? `<div class="sub2" style="margin:8px 0 0">Last: ${runLink({ id: s.last.run })} · ${esc((s.last.ts || "").slice(11, 19))}</div>${s.last.output ? `<div class="snippet">${esc(s.last.output.slice(-300))}</div>` : ""}` : ""}
+    </div>`;
+  }).join("");
+  return `<p>Each agent is one <code class="k">opencode run</code> call on <b>${esc(model)}</b>. Only one agent talks to the model at a time.</p>
+    <div class="grid">${tiles}</div>
+    ${LIVE ? "" : '<p class="hint">Demo data: agent stats appear once the server runs.</p>'}`;
+}
+
+function pageGates() {
+  const rows = GATES.map(g => {
+    let pass = 0, fail = 0;
+    runs.forEach(r => (r.gates || []).forEach(x => { if (x.name === g.name) x.passed ? pass++ : fail++; }));
+    return `<tr><td><b>${esc(g.name)}</b></td><td>${g.blocking ? "Blocks" : "Warns"}</td><td>${esc(g.does)}</td>
+      <td>${pass + fail ? `<span class="pill ok">${pass} pass</span> ${fail ? `<span class="pill bad">${fail} fail</span>` : ""}` : '<span class="pill">not run</span>'}</td></tr>`;
+  }).join("");
+  const latest = runs.find(r => (r.gates || []).length);
+  const latestRows = latest ? latest.gates.map(g => `<tr><td>${g.passed ? "✓" : g.blocking ? "✗" : "!"} ${esc(g.name)}</td><td><div class="snippet" style="margin:0;max-height:90px">${esc(g.detail || "")}</div></td></tr>`).join("") : "";
+  return `<p>Gates are the factory's own checks, run by scripts after every implement attempt. A failing blocking gate sends its output back to the implementer for the next attempt.</p>
+    <table class="t"><tr><th>Gate</th><th>Type</th><th>Check</th><th>Results (last attempt of each run)</th></tr>${rows}</table>
+    <h2>Latest results ${latest ? "· " + runLink(latest) + " · attempt " + latest.attempt : ""}</h2>
+    ${latest ? `<table class="t">${latestRows}</table>` : '<div class="empty">No gates have run yet.</div>'}`;
+}
+
+function pageAuto() {
+  const current = runs.find(r => r.status === "running");
+  const idx = current ? STAGES.indexOf(current.stage) : -1;
+  const flow = STAGES.map((s, i) => `<span class="st ${i === idx ? "cur" : i < idx ? "past" : ""}">${esc(s)}</span>`).join('<span class="arrow">→</span>');
+  const f = (health && health.floor) || { enabled: false };
+  const last = f.last || {};
+  const floor = !LIVE ? '<div class="empty">Start the server to see reporting.</div>'
+    : !f.enabled ? `<p><span class="pill">Off</span> Set <code class="k">floor_url</code> in config.yaml and the <code class="k">FACTORY_FLOOR_TOKEN</code> environment variable, then restart the server. Check with <code class="k">factory floor-check</code>.</p>`
+    : `<table class="t">
+        <tr><td>Endpoint</td><td><code class="k">${esc(f.url)}</code></td></tr>
+        <tr><td>Reporting</td><td>${f.started ? '<span class="pill ok">Active</span>' : '<span class="pill">Waiting for the first run</span>'}</td></tr>
+        <tr><td>Status sent</td><td>${esc(f.status || "-")} · stage ${esc(f.stage || "-")}</td></tr>
+        <tr><td>Last report</td><td>${last.type ? `${esc(last.type)} → <span class="pill ${last.code === 202 ? "ok" : "bad"}">${last.code ?? "no reply"}</span> at ${esc((last.at || "").slice(11, 19))}` : "-"}${last.detail ? `<div class="snippet">${esc(last.detail)}</div>` : ""}</td></tr>
+      </table>`;
+  return `<h2>Pipeline</h2>
+    <div class="flow">${flow}</div>
+    <p class="hint">${current ? `${runLink(current)} is at <b>${esc(current.stage)}</b>${current.attempt ? `, attempt ${current.attempt}` : ""}.` : "No run is in progress."} Runs go one at a time; implement → gates → review repeats up to the attempt limit.</p>
+    <h2>Factory Floor reporting</h2>
+    <p class="hint">Stages at the start, a stage message on every move, a heartbeat every 60 s, and the compulsory <code class="k">done</code> when a run ships.</p>
+    ${floor}`;
+}
+
+function pageHelp() {
+  return `<h2>Start a build</h2>
+    <ol>
+      <li><b>From a git repo:</b> click <b>+</b> next to Projects and add the repo's https URL, username and an access token with write access. Press ▶ on the project to build what its problem statement asks for.</li>
+      <li><b>From a local repo:</b> click <b>+ New run</b>, choose <i>Local repository path</i> and describe the feature.</li>
+    </ol>
+    <h2>Problem statement</h2>
+    <p>The factory looks for the file set on the project, then <code class="k">PROBLEM_STATEMENT.md</code> or <code class="k">PROBLEM.md</code>, then a PDF named like problem, statement, requirements, spec or brief (or the only PDF), then <code class="k">README.md</code>. PDF text is extracted automatically; scanned PDFs are not supported.</p>
+    <h2>What happens</h2>
+    <p>Planner → test writer → implementer → gates → reviewer, on a new <code class="k">factory/run-NNN</code> branch. Project runs push that branch to the repo; <code class="k">main</code> is never touched.</p>
+    <h2>Board columns</h2>
+    <p><b>Todo</b> queued · <b>In Progress</b> planning, testing or building · <b>In Review</b> review and commit · <b>Blocked</b> failed, see the reason on the card · <b>Done</b> shipped.</p>`;
+}
+
+function pageSettings() {
+  const model = (health && health.model) || "-";
+  const f = (health && health.floor) || {};
+  return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
+    <table class="t">
+      <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
+      <tr><td><code class="k">model</code></td><td>${esc(model)}</td><td>The model every agent uses, in opencode's provider/model form.</td></tr>
+      <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 900).</td></tr>
+      <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
+      <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
+      <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
+      <tr><td><code class="k">floor_url</code></td><td>${f.enabled ? esc(f.url) : "off"}</td><td>Factory Floor endpoint; the team token goes in <code class="k">FACTORY_FLOOR_TOKEN</code>.</td></tr>
+    </table>
+    <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
 }
 
 async function renderDrawer() {
@@ -346,7 +539,9 @@ async function loadFloor() {
   if (!LIVE) return;
   const el = document.getElementById("floor");
   try {
-    const f = (await (await fetch("/api/health")).json()).floor || {};
+    health = await (await fetch("/api/health")).json();
+    const f = health.floor || {};
+    if (page === "auto" || page === "settings") renderPage();
     el.hidden = false;
     if (!f.enabled) { el.className = "meter"; el.textContent = "Floor: off"; return; }
     const last = f.last || {};
@@ -370,6 +565,9 @@ async function startProjectRun(id, request) {
 }
 
 document.addEventListener("click", async e => {
+  const rail = e.target.closest(".rail-item[data-page]");
+  if (rail) { showPage(rail.dataset.page); return; }
+  if (e.target.closest("a[data-open]")) e.preventDefault();
   const runBtn = e.target.closest("[data-run-project]");
   if (runBtn) { e.stopPropagation(); if (LIVE) startProjectRun(runBtn.dataset.runProject); return; }
   const delBtn = e.target.closest("[data-delete-project]");
@@ -385,6 +583,7 @@ document.addEventListener("click", async e => {
   if (card) { openId = card.dataset.id || card.dataset.open; document.getElementById("drawer").classList.add("open"); renderDrawer(); return; }
   const nav = e.target.closest("[data-view]");
   if (nav) {
+    if (page !== "runs") showPage("runs");
     view = nav.dataset.view;
     document.querySelectorAll("[data-view]").forEach(n => n.classList.toggle("active", n === nav));
     render();
@@ -448,7 +647,10 @@ document.getElementById("project-form").onsubmit = async e => {
   } finally { save.disabled = false; save.textContent = "Check access and save"; }
 };
 
-if (LIVE) { load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000); }
+if (LIVE) {
+  load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000);
+  setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
+}
 else {
   document.getElementById("demo-banner").hidden = false;
   const t = m => new Date(Date.now() - m * 60000).toISOString();
