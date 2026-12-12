@@ -108,6 +108,6 @@ def isolate_from_real_env(tmp_path_factory, monkeypatch):
     """Run every test in a scratch directory so a relative ".env.txt" is never the real one,
     and never inherits real tokens from the shell."""
     monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
-    for var in ("FACTORY_FLOOR_TOKEN", "FACTORY_FLOOR_URL", "THERIXAI_API_KEY", "OPENCODE_API_KEY",
+    for var in ("FACTORY_FLOOR_TOKEN", "FACTORY_FLOOR_URL", "THERIXAI_API_KEY", "OPENCODE_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
                 "THERIXAI_BASE_URL", "THERIXAI_MODEL"):
         monkeypatch.delenv(var, raising=False)

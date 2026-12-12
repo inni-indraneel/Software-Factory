@@ -165,7 +165,7 @@ class FloorReporter(NullReporter):
         entries: list[dict] = []
         rest_in, rest_out = u.get("tokens_in", 0), u.get("tokens_out", 0)
         for model, per in (u.get("by_model") or {}).items():
-            entries.append({"model": model.split("/")[-1], "input_tokens": per.get("tokens_in", 0),
+            entries.append({"model": model.split("/", 1)[-1], "input_tokens": per.get("tokens_in", 0),
                             "output_tokens": per.get("tokens_out", 0)})
             rest_in -= per.get("tokens_in", 0)
             rest_out -= per.get("tokens_out", 0)
@@ -283,5 +283,5 @@ def create_reporter(config, usage_fn: Callable[[], dict]) -> NullReporter:
     token = config.floor_team_token()
     if not config.floor_url or not token:
         return NullReporter()
-    return FloorReporter(config.floor_url, token, usage_fn, config.model.split("/")[-1],
+    return FloorReporter(config.floor_url, token, usage_fn, config.model.split("/", 1)[-1],
                          Path(config.runs_dir), config.floor_heartbeat_s, config.floor_timeout_s)

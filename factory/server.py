@@ -38,7 +38,7 @@ class NewProject(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
-    model_mode: str = Field(description='"ollama", "opencode" or "therixai"')
+    model_mode: str = Field(description='"ollama", "opencode", "openrouter" or "therixai"')
 
 
 class ProjectRun(BaseModel):

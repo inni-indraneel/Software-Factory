@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Config
 
-MODES = ("ollama", "opencode", "therixai")
+MODES = ("ollama", "opencode", "openrouter", "therixai")
 
 
 class RuntimeSettings:
@@ -21,7 +21,7 @@ class RuntimeSettings:
         self._lock = threading.Lock()
         saved = self._read().get("model_mode")
         self._mode = saved if saved in MODES else config.model_mode
-        if self._mode == "therixai" and not self.remote_ready():
+        if not self._usable(self._mode):  # a saved choice whose key has gone away
             self._mode = "ollama"
 
     def _read(self) -> dict:
@@ -29,6 +29,13 @@ class RuntimeSettings:
             return json.loads(self.path.read_text())
         except (OSError, ValueError):
             return {}
+
+    def _usable(self, mode: str) -> bool:
+        if mode == "therixai":
+            return self.remote_ready()
+        if mode == "openrouter":
+            return self.config.openrouter_ready()
+        return True
 
     def remote_ready(self) -> bool:
         return bool(self.config.llm_token and self.config.llm_base_url and self.config.llm_model)
@@ -43,6 +50,10 @@ class RuntimeSettings:
         if mode == "therixai" and not self.remote_ready():
             raise ValueError("No TherixAI token: add llm_token to .env.txt (or set "
                              "THERIXAI_API_KEY) and restart the factory.")
+        if mode == "openrouter" and not self.config.openrouter_ready():
+            raise ValueError("OpenRouter is not set up: add openrouter_apikey and "
+                             "openrouter_model to .env.txt (or set OPENROUTER_API_KEY and "
+                             "OPENROUTER_MODEL) and restart the factory.")
         with self._lock:
             self._mode = mode
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +64,8 @@ class RuntimeSettings:
             return self.config.remote_model()
         if self._mode == "opencode":
             return self.config.free_model
+        if self._mode == "openrouter":
+            return self.config.openrouter_full_model()
         return self.config.model
 
     def public(self) -> dict:
@@ -60,7 +73,10 @@ class RuntimeSettings:
             "model_mode": self._mode,
             "current_model": self.current_model(),
             "models": {"ollama": self.config.model, "opencode": self.config.free_model,
+                       "openrouter": (self.config.openrouter_full_model()
+                                      if self.config.openrouter_ready() else None),
                        "therixai": self.config.remote_model() if self.remote_ready() else None},
+            "openrouter_ready": self.config.openrouter_ready(),
             "therixai_ready": self.remote_ready(),
             "opencode_key": bool(self.config.opencode_api_key),  # whether, never the key
             "therixai_base_url": self.config.llm_base_url,

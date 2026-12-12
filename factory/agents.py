@@ -81,21 +81,32 @@ def parse_opencode_events(stdout: str) -> tuple[str, int, int, int]:
 
 REMOTE_KEY_ENV = "THERIXAI_API_KEY"
 OPENCODE_KEY_ENV = "OPENCODE_API_KEY"
+OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
 
 
 def write_runtime_opencode_config(config: Config) -> Path:
-    """The factory's opencode config plus the remote provider. The API key stays out of
-    the file: opencode reads it from REMOTE_KEY_ENV at call time."""
+    """The factory's opencode config plus the hosted providers that are set up. API keys stay
+    out of the file: opencode reads each from its environment variable at call time."""
     base = json.loads(Path(config.opencode_config).read_text())
-    if not config.llm_token:
+    if not config.llm_token and not config.openrouter_ready():
         return Path(config.opencode_config)
     providers = base.setdefault("provider", {})
-    providers["therixai"] = {
-        "npm": "@ai-sdk/openai-compatible",
-        "name": "TherixAI",
-        "options": {"baseURL": config.llm_base_url, "apiKey": "{env:" + REMOTE_KEY_ENV + "}"},
-        "models": {config.llm_model: {"name": config.llm_model, "tools": True}},
-    }
+    if config.llm_token:
+        providers["therixai"] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "TherixAI",
+            "options": {"baseURL": config.llm_base_url, "apiKey": "{env:" + REMOTE_KEY_ENV + "}"},
+            "models": {config.llm_model: {"name": config.llm_model, "tools": True}},
+        }
+    if config.openrouter_ready():
+        providers["openrouter"] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "OpenRouter",
+            "options": {"baseURL": config.openrouter_base_url,
+                        "apiKey": "{env:" + OPENROUTER_KEY_ENV + "}"},
+            "models": {config.openrouter_model: {"name": config.openrouter_model,
+                                                 "tools": True}},
+        }
     path = Path(config.runs_dir).resolve() / "opencode.runtime.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(base, indent=2))
@@ -132,10 +143,13 @@ class OpencodeRunner:
         # Each key reaches only the calls that use its provider, never a shell's stray copy.
         env.pop(REMOTE_KEY_ENV, None)
         env.pop(OPENCODE_KEY_ENV, None)
+        env.pop(OPENROUTER_KEY_ENV, None)
         if model.startswith("therixai/") and self.config.llm_token:
             env[REMOTE_KEY_ENV] = self.config.llm_token
         if model.startswith("opencode/") and self.config.opencode_api_key:
             env[OPENCODE_KEY_ENV] = self.config.opencode_api_key
+        if model.startswith("openrouter/") and self.config.openrouter_api_key:
+            env[OPENROUTER_KEY_ENV] = self.config.openrouter_api_key
         return env
 
     def _secrets(self) -> list[str]:

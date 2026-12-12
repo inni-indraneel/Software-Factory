@@ -58,12 +58,25 @@ class Config:
     # a key; with opencode_apikey in the env file (or OPENCODE_API_KEY) calls use your account.
     free_model: str = "opencode/deepseek-v4.1-flash-free"
     opencode_api_key: str | None = None
+    # OpenRouter (hosted, OpenAI-compatible). From the env file: openrouter_apikey and
+    # openrouter_model (or OPENROUTER_API_KEY / OPENROUTER_MODEL).
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str | None = None
+    openrouter_api_key: str | None = None
     model_mode: str = "ollama"  # starting choice: "ollama", "opencode" (free_model) or "therixai"
 
     def known_secrets(self) -> list[str]:
         """Every secret value the factory holds for itself, to keep out of logs and code."""
-        values = [self.llm_token, self.opencode_api_key, self.floor_team_token()]
+        values = [self.llm_token, self.opencode_api_key, self.openrouter_api_key,
+                  self.floor_team_token()]
         return [v for v in values if v and len(v) >= 8]
+
+    def openrouter_ready(self) -> bool:
+        return bool(self.openrouter_api_key and self.openrouter_model)
+
+    def openrouter_full_model(self) -> str:
+        """The model as opencode names it: provider, then OpenRouter's own model id."""
+        return f"openrouter/{self.openrouter_model}"
 
     def remote_model(self) -> str:
         return f"therixai/{self.llm_model}"
@@ -101,6 +114,12 @@ def apply_env(config: Config) -> Config:
     config.llm_model = os.environ.get("THERIXAI_MODEL") or env.get("llm_model") or config.llm_model
     config.opencode_api_key = (os.environ.get("OPENCODE_API_KEY") or env.get("opencode_apikey")
                                or env.get("opencode_api_key") or config.opencode_api_key)
+    config.openrouter_api_key = (os.environ.get("OPENROUTER_API_KEY")
+                                 or env.get("openrouter_apikey") or env.get("openrouter_api_key")
+                                 or config.openrouter_api_key)
+    model = os.environ.get("OPENROUTER_MODEL") or env.get("openrouter_model") \
+        or config.openrouter_model
+    config.openrouter_model = model.removeprefix("openrouter/") if model else None
     # Factory Floor: the organisers' file spells the keys "factoor_floor_*"; accept both.
     def floor(name: str) -> str | None:
         return env.get(f"factory_floor_{name}") or env.get(f"factoor_floor_{name}")
