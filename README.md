@@ -48,6 +48,48 @@ Or run one request in the foreground:
 
 `factory status` lists runs. Each run keeps `runs/RUN-NNN/run.json` (state), `events.jsonl` (every stage, agent call, token count and gate result) and `report.md`.
 
+## Projects (build from a git repo)
+
+Add a project on the board (**+** next to Projects) with the repo's `https://` URL, a username and an access token with read and write access. The factory checks it can reach the repo before saving. Press ▶ on the project, or pick it in **New run**, to start a build.
+
+A project run clones the repo, reads its problem statement, builds it through the pipeline above, then commits and pushes a `factory/run-NNN` branch to the repo (never `main`).
+
+The problem statement is found in this order:
+
+1. The file set on the project, if any (Markdown, text or PDF).
+2. `PROBLEM_STATEMENT.md`, `PROBLEM.md`, `problem_statement.md` or `.txt` variants, in the repo root or `docs/`.
+3. A PDF in the root or `docs/` whose name contains problem, statement, requirement, spec, brief, assignment or task; otherwise the only PDF there.
+4. `README.md`.
+
+PDF text is extracted with `pypdf`, page by page. A scanned PDF with no text layer fails with a clear message (no OCR), and an unreadable PDF never falls back to the README silently.
+
+The token is stored only in `runs/projects.json` (mode 600, gitignored). It is never returned by the API, written into a clone's git config, logged, or given to the agents.
+
+## Factory Floor reporting (event day)
+
+The factory reports to the organisers' Factory Floor screen as their reporting guide asks:
+
+| When | Message | What it carries |
+|---|---|---|
+| A run starts | `pipeline` | Our stages in order: understand, plan, write_tests, implement, gates, review, commit, push |
+| Every stage move | `stage_change` | Stage, status, a one-line `now`, progress |
+| Every 60 s | `heartbeat` | Full status from a timer thread, so it keeps going while an agent is busy |
+| A run ships | `done` (compulsory) | Summary with test counts, plus the repo link for project runs |
+| A run fails | `heartbeat` with status `blocked` | The reason. A failed run never sends `done` |
+
+Every message carries the running token totals per model (no `cost_usd` for a local model), the latest test counts, `agents_active`, and `human_interventions: 0`. Reporting never breaks a run: calls time out after 5 s, every error is caught and logged to `runs/floor-reports.jsonl`, and the factory stays under the 30-a-minute limit. `done` bypasses the limit and is retried until the server accepts it. After `done`, heartbeats keep the status `done`, so the finish time is not cleared.
+
+On the day:
+
+```bash
+export FACTORY_FLOOR_TOKEN=...        # the team token from the organisers; keep it secret
+# in config.yaml:  floor_url: http://SERVER:8787/v1/events
+.venv/bin/factory floor-check         # sends the stages, expects "-> 202"
+.venv/bin/factory serve
+```
+
+Start from an empty `runs/` folder so the token totals cover only the event. The board's top bar shows the last report and its reply code.
+
 ## API
 
 | Method | Path | |
@@ -56,6 +98,10 @@ Or run one request in the foreground:
 | GET | `/api/runs` | All runs |
 | GET | `/api/runs/{id}` | One run with its events |
 | GET | `/api/runs/{id}/report` | The run report (Markdown) |
+| GET | `/api/projects` | Projects (without tokens) |
+| POST | `/api/projects` | `{"name", "git_url", "username", "token", "problem_path"?, "test_command"?}` |
+| DELETE | `/api/projects/{id}` | Remove a project and its stored token |
+| POST | `/api/projects/{id}/runs` | `{"request": ""}` builds the problem statement; a request builds that instead |
 
 ## Tests
 

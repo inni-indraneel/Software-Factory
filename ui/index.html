@@ -11,6 +11,7 @@
     --blocked: #e5484d; --done: #5e6ad2; --high: #e5484d; --med: #e8a33d; --low: #5b8def;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
@@ -54,6 +55,8 @@
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .meter { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .meter.ok { color: #1d7a45; border-color: #bfe5cf; background: #f1fbf5; }
+  .meter.bad { color: var(--blocked); border-color: #f3c2c4; background: #fff5f5; }
   .banner { font-size: 12px; color: #8a5a00; background: #fff6e0; border: 1px solid #f3dca3; border-radius: 8px; padding: 4px 10px; }
 
   .board { flex: 1; display: flex; gap: 12px; padding: 4px 16px 16px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 0; }
@@ -81,6 +84,35 @@
   .who { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex-shrink: 0; }
   .reason { color: var(--blocked); font-size: 12px; margin-top: 8px; }
 
+  /* Pages (Inbox, Agents, Gates, Auto, Help, Settings) */
+  .page { flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 0; padding: 8px 24px 28px; }
+  .page h2 { font-size: 15px; margin: 18px 0 10px; }
+  .page p, .page li { color: #3c3c46; line-height: 1.55; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fff; }
+  .tile h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .tile .sub2 { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .tile .stat { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .tile .stat:last-child { border-bottom: none; }
+  .tile .snippet { font-size: 12px; color: #555; background: #f6f6f8; border-radius: 6px; padding: 6px 8px; margin-top: 8px; max-height: 72px; overflow: hidden; white-space: pre-wrap; }
+  .pill { font-size: 11px; border-radius: 999px; padding: 2px 8px; background: #f0f0f4; color: var(--muted); }
+  .pill.on { background: #fff4e0; color: #a66300; } .pill.ok { background: #e8f6ee; color: #1d7a45; } .pill.bad { background: #fdecec; color: var(--blocked); }
+  table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.t th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.t td { padding: 8px; border-bottom: 1px solid #f0f0f3; vertical-align: top; }
+  table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: #fafafc; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 4px; }
+  .flow .st { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; background: #fff; }
+  .flow .st.cur { border-color: var(--progress); background: #fff8eb; font-weight: 600; }
+  .flow .st.past { color: var(--muted); }
+  .flow .arrow { color: var(--muted); }
+  .inbox-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 6px; border-bottom: 1px solid #f0f0f3; cursor: pointer; }
+  .inbox-row:hover { background: #fafafc; }
+  .inbox-row .what { flex: 1; min-width: 0; }
+  .inbox-row .what b { font-weight: 500; }
+  .inbox-row .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  code.k { background: #f3f3f6; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+
   /* Drawer + modal */
   .drawer { position: fixed; top: 0; right: 0; width: 520px; max-width: 95vw; height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; z-index: 10; }
   .drawer.open { transform: none; }
@@ -103,20 +135,30 @@
   .modal textarea { min-height: 110px; resize: vertical; }
   .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   .err { color: var(--blocked); font-size: 12px; margin-top: 8px; min-height: 14px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .modal select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff; }
+  .sec-title .add { cursor: pointer; font-size: 16px; padding: 0 4px; border-radius: 4px; }
+  .sec-title .add:hover { background: #f2f2f5; color: var(--text); }
+  .proj-actions { display: none; gap: 2px; }
+  .nav:hover .proj-actions { display: inline-flex; }
+  .icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 5px; border-radius: 4px; font-size: 13px; line-height: 20px; }
+  .icon-btn:hover { background: #e6e6ec; color: var(--text); }
+  .git { color: var(--muted); font-size: 11px; }
+  .chip.pushed { background: #e8f6ee; color: #1d7a45; }
 </style>
 </head>
 <body>
 
 <nav class="rail">
   <div class="workspace">F</div>
-  <div class="rail-item"><span class="ic">✉</span>Inbox<span class="badge" id="inbox-badge" hidden></span></div>
-  <div class="rail-item active"><span class="ic">▤</span>Runs</div>
-  <div class="rail-item"><span class="ic">◎</span>Agents</div>
-  <div class="rail-item"><span class="ic">◇</span>Gates</div>
-  <div class="rail-item"><span class="ic">⚡</span>Auto</div>
+  <div class="rail-item" data-page="inbox"><span class="ic">✉</span>Inbox<span class="badge" id="inbox-badge" hidden></span></div>
+  <div class="rail-item active" data-page="runs"><span class="ic">▤</span>Runs</div>
+  <div class="rail-item" data-page="agents"><span class="ic">◎</span>Agents</div>
+  <div class="rail-item" data-page="gates"><span class="ic">◇</span>Gates</div>
+  <div class="rail-item" data-page="auto"><span class="ic">⚡</span>Auto</div>
   <div class="spacer"></div>
-  <div class="rail-item"><span class="ic">?</span>Help</div>
-  <div class="rail-item"><span class="ic">⚙</span>Settings</div>
+  <div class="rail-item" data-page="help"><span class="ic">?</span>Help</div>
+  <div class="rail-item" data-page="settings"><span class="ic">⚙</span>Settings</div>
 </nav>
 
 <aside class="sidebar">
@@ -125,7 +167,7 @@
   <div class="nav" data-view="agents"><span class="left">⚙ My agents' work</span><span class="count" id="c-agents"></span></div>
   <div class="nav active" data-view="all"><span class="left">▤ All runs</span><span class="count" id="c-all"></span></div>
   <div class="nav" data-view="blocked"><span class="left">⛔ Blocked</span><span class="count" id="c-blocked"></span></div>
-  <div class="sec-title">Projects</div>
+  <div class="sec-title">Projects <span class="add" id="add-project-btn" title="Add a git project">+</span></div>
   <div id="projects"></div>
 </aside>
 
@@ -134,10 +176,12 @@
     <div class="title">▤ <span id="view-title">All runs</span> <span style="color:var(--muted);font-weight:400" id="board-count"></span></div>
     <span class="banner" id="demo-banner" hidden>Demo data: start <code>factory serve</code> for live runs</span>
     <div class="spacer"></div>
+    <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
     <span class="meter" id="meter"></span>
     <button class="btn primary" id="new-run-btn">+ New run</button>
   </div>
   <div class="board" id="board"></div>
+  <div class="page" id="page" hidden></div>
 </main>
 
 <aside class="drawer" id="drawer">
@@ -145,15 +189,41 @@
   <div class="body" id="d-body"></div>
 </aside>
 
+<div class="modal-bg" id="project-modal">
+  <form class="modal" id="project-form" autocomplete="off">
+    <h3>Add project</h3>
+    <label for="p-name">Project name</label>
+    <input id="p-name" required placeholder="Invoice service">
+    <label for="p-url">Git URL</label>
+    <input id="p-url" required placeholder="https://github.com/org/repo.git">
+    <label for="p-user">Username</label>
+    <input id="p-user" placeholder="Your git username" autocomplete="off">
+    <label for="p-token">Access token</label>
+    <input id="p-token" type="password" placeholder="Token with read and write access to the repo" autocomplete="new-password">
+    <div class="hint">Stored only on this machine and used only for clone and push. It is never shown again or given to the agents.</div>
+    <label for="p-problem">Problem statement file (optional)</label>
+    <input id="p-problem" placeholder="Auto: PROBLEM_STATEMENT.md, a problem/requirements PDF, or README.md">
+    <label for="p-test">Test command (optional)</label>
+    <input id="p-test" placeholder="Auto-detected, e.g. npm test">
+    <div class="err" id="p-err"></div>
+    <div class="actions"><button type="button" class="btn" id="p-cancel">Cancel</button><button class="btn primary" id="p-save">Check access and save</button></div>
+  </form>
+</div>
+
 <div class="modal-bg" id="modal">
   <form class="modal" id="new-run-form">
     <h3>New run</h3>
-    <label for="f-repo">Repository path (local git repo)</label>
-    <input id="f-repo" required placeholder="/path/to/repo">
-    <label for="f-project">Project label (optional)</label>
-    <input id="f-project" placeholder="Defaults to the repo folder name">
+    <label for="f-target">Build in</label>
+    <select id="f-target"></select>
+    <div id="local-fields">
+      <label for="f-repo">Repository path (local git repo)</label>
+      <input id="f-repo" placeholder="/path/to/repo">
+      <label for="f-project">Project label (optional)</label>
+      <input id="f-project" placeholder="Defaults to the repo folder name">
+    </div>
     <label for="f-request">Feature request</label>
-    <textarea id="f-request" required placeholder="Describe the feature to build"></textarea>
+    <textarea id="f-request" placeholder="Describe the feature to build"></textarea>
+    <div class="hint" id="f-request-hint" hidden>Leave empty to build what the repo's problem statement asks for.</div>
     <div class="err" id="f-err"></div>
     <div class="actions"><button type="button" class="btn" id="f-cancel">Cancel</button><button class="btn primary">Start run</button></div>
   </form>
@@ -162,7 +232,7 @@
 <script>
 const LIVE = location.protocol.startsWith("http");
 const ROLE = { queued: "Queue", understand: "Coordinator", plan: "Planner", write_tests: "Tester",
-  implement: "Implementer", gates: "Gates", review: "Reviewer", commit: "Coordinator",
+  implement: "Implementer", gates: "Gates", review: "Reviewer", commit: "Coordinator", push: "Coordinator",
   done: "Coordinator", failed: "Coordinator" };
 const ROLE_COLOR = { Queue: "#9a9aa6", Coordinator: "#2b2b33", Planner: "#5e6ad2", Tester: "#3fae6a",
   Implementer: "#e0673a", Gates: "#8e6ad2", Reviewer: "#d14b8f" };
@@ -175,6 +245,26 @@ const COLUMNS = [
 ];
 
 let runs = [];
+let projects = [];
+let page = "runs";
+let health = null;
+const detailCache = {};  // run id -> run with events (finished runs are cached for good)
+const PAGE_TITLES = { inbox: "Inbox", agents: "Agents", gates: "Gates", auto: "Automation", help: "Help", settings: "Settings" };
+const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"];
+const AGENTS = [
+  { role: "planner", name: "Planner", stage: "plan", color: "#5e6ad2", does: "Reads the codebase and the request, then writes the plan: files to touch, acceptance criteria and a test plan." },
+  { role: "tester", name: "Test writer", stage: "write_tests", color: "#3fae6a", does: "Writes automated tests for every acceptance criterion before any code is written." },
+  { role: "implementer", name: "Implementer", stage: "implement", color: "#e0673a", does: "Writes the code until the whole test suite passes. Gets the gate failures and review issues on a retry." },
+  { role: "reviewer", name: "Reviewer", stage: "review", color: "#d14b8f", does: "Checks the diff against the request and the engineering standards, and passes or fails it." },
+];
+const GATES = [
+  { name: "has-changes", blocking: true, does: "The agents changed something." },
+  { name: "tests", blocking: true, does: "The repo's test command exits 0." },
+  { name: "tests-added", blocking: true, does: "At least one test file was added or changed." },
+  { name: "no-secrets", blocking: true, does: "No secret patterns (keys, tokens, passwords) in added lines." },
+  { name: "lint", blocking: true, does: "The lint command exits 0 (only if lint_command is set)." },
+  { name: "scope", blocking: false, does: "Non-test changes stay in the files the plan named (warning only)." },
+];
 let view = "all";
 let openId = null;
 
@@ -183,7 +273,7 @@ function column(r) {
   if (r.status === "queued") return "todo";
   if (r.status === "done") return "done";
   if (r.status === "failed") return "blocked";
-  return ["review", "commit"].includes(r.stage) ? "review" : "progress";
+  return ["review", "commit", "push"].includes(r.stage) ? "review" : "progress";
 }
 function ago(iso) {
   if (!iso) return "";
@@ -194,6 +284,8 @@ function ago(iso) {
   return Math.floor(s / 86400) + "d ago";
 }
 function prio(r) { return r.attempt >= 3 ? "p3" : r.attempt === 2 ? "p2" : "p1"; }
+function title(r) { return r.title || (r.request || "").split("\n")[0] || "Untitled run"; }
+function host(url) { try { const u = new URL(url); return u.host + u.pathname.replace(/\.git$/, ""); } catch (e) { return url; } }
 function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
 
 function cardHTML(r) {
@@ -204,8 +296,8 @@ function cardHTML(r) {
   const reason = r.status === "failed" && r.error ? `<div class="reason">⛔ ${esc(r.error)}</div>` : "";
   return `<div class="card" data-id="${esc(r.id)}">
     <div class="top"><span class="prio ${prio(r)}"><i></i><i></i><i></i></span><span>${esc(r.id)}</span><span class="spacer"></span>${working}</div>
-    <h3>${esc(r.request.split("\n")[0])}</h3>
-    <span class="chip">▣ ${esc(r.project)}</span>${attempt}
+    <h3>${esc(title(r))}</h3>
+    <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
     <div class="foot"><span class="who" style="background:${ROLE_COLOR[role] || "#2b2b33"}">${esc(role[0])}</span><span>${esc(role)}</span><span class="spacer"></span><span>${fmt(r.usage.tokens_in + r.usage.tokens_out)} tok · Updated ${ago(r.updated_at)}</span></div>
     ${reason}</div>`;
 }
@@ -213,7 +305,7 @@ function cardHTML(r) {
 function visibleRuns() {
   if (view === "agents") return runs.filter(r => r.status === "running");
   if (view === "blocked") return runs.filter(r => r.status === "failed");
-  if (view.startsWith("project:")) return runs.filter(r => r.project === view.slice(8));
+  if (view.startsWith("project:")) return runs.filter(r => (r.project_id || r.project) === view.slice(8));
   return runs;
 }
 
@@ -227,6 +319,10 @@ function render() {
     </section>`;
   }).join("");
   document.getElementById("board-count").textContent = `${list.length} runs`;
+  const key = view.startsWith("project:") ? view.slice(8) : null;
+  document.getElementById("view-title").textContent = key
+    ? (projects.find(p => p.id === key)?.name || runs.find(r => (r.project_id || r.project) === key)?.project || key)
+    : { all: "All runs", agents: "My agents' work", blocked: "Blocked" }[view];
   document.getElementById("c-all").textContent = runs.length;
   document.getElementById("c-agents").textContent = runs.filter(r => r.status === "running").length || "";
   document.getElementById("c-blocked").textContent = runs.filter(r => r.status === "failed").length || "";
@@ -239,12 +335,165 @@ function render() {
   const secs = runs.reduce((a, r) => a + r.usage.agent_seconds, 0);
   document.getElementById("meter").textContent = `Tokens ${fmt(tin)} in / ${fmt(tout)} out · Agent time ${Math.round(secs / 60)}m`;
 
-  const projects = {};
-  runs.forEach(r => (projects[r.project] = projects[r.project] || []).push(r));
-  document.getElementById("projects").innerHTML = Object.entries(projects).map(([name, rs]) => `
-    <div class="nav ${view === "project:" + name ? "active" : ""}" data-view="project:${esc(name)}"><span class="left">▣ <span class="trunc">${esc(name)}</span></span><span class="count">${rs.length}</span></div>
-    <div class="sub">${rs.slice(0, 6).map(r => `<div class="nav" data-open="${esc(r.id)}"><span class="left"><span class="${COLUMNS.find(c => c.key === column(r)).dot}"></span><span class="trunc">${esc(r.request.split("\n")[0])}</span></span>${r.status === "running" ? '<span class="live"></span>' : ""}</div>`).join("")}</div>`).join("");
+  const groups = projects.map(p => ({ key: p.id, name: p.name, git: p.git_url, project: p, runs: [] }));
+  runs.forEach(r => {
+    const key = r.project_id || r.project;
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key, name: r.project, runs: [] }; groups.push(g); }
+    g.runs.push(r);
+  });
+  const runRow = r => `<div class="nav" data-open="${esc(r.id)}"><span class="left"><span class="${COLUMNS.find(c => c.key === column(r)).dot}"></span><span class="trunc">${esc(title(r))}</span></span>${r.status === "running" ? '<span class="live"></span>' : ""}</div>`;
+  document.getElementById("projects").innerHTML = groups.map(g => `
+    <div class="nav ${view === "project:" + g.key ? "active" : ""}" data-view="project:${esc(g.key)}" title="${esc(g.git || g.name)}">
+      <span class="left">${g.project ? "⎇" : "▣"} <span class="trunc">${esc(g.name)}${g.git ? `<br><span class="git">${esc(host(g.git))}</span>` : ""}</span></span>
+      ${g.project ? `<span class="proj-actions"><button class="icon-btn" data-run-project="${esc(g.key)}" title="Build from the problem statement">▶</button><button class="icon-btn" data-delete-project="${esc(g.key)}" title="Remove project">✕</button></span>` : ""}
+      <span class="count">${g.runs.length}</span>
+    </div>
+    <div class="sub">${g.runs.slice(0, 6).map(runRow).join("")}</div>`).join("") || '<div class="empty">No projects yet. Use + to add a git repo.</div>';
   if (openId) renderDrawer();
+  renderPage();
+}
+
+async function loadDetails() {
+  if (!LIVE) return;
+  await Promise.all(runs.map(async r => {
+    const cached = detailCache[r.id];
+    if (cached && cached.status !== "running" && cached.status !== "queued" && cached.updated_at === r.updated_at) return;
+    try { const res = await fetch(`/api/runs/${encodeURIComponent(r.id)}`); if (res.ok) detailCache[r.id] = await res.json(); } catch (e) { /* try next tick */ }
+  }));
+}
+
+function showPage(name) {
+  page = name;
+  document.querySelectorAll(".rail-item[data-page]").forEach(n => n.classList.toggle("active", n.dataset.page === name));
+  const isRuns = name === "runs";
+  document.getElementById("board").hidden = !isRuns;
+  document.getElementById("page").hidden = isRuns;
+  render();
+  if (["agents", "inbox"].includes(name)) loadDetails().then(renderPage);
+}
+
+function renderPage() {
+  if (page === "runs") return;
+  document.getElementById("view-title").textContent = PAGE_TITLES[page];
+  document.getElementById("board-count").textContent = "";
+  const el = document.getElementById("page");
+  const scroll = el.scrollTop;
+  el.innerHTML = ({ inbox: pageInbox, agents: pageAgents, gates: pageGates, auto: pageAuto, help: pageHelp, settings: pageSettings }[page])();
+  el.scrollTop = scroll;
+}
+
+function runLink(r) { return `<a href="#" data-open="${esc(r.id)}">${esc(r.id)}</a>`; }
+
+function pageInbox() {
+  const failed = runs.filter(r => r.status === "failed");
+  const running = runs.filter(r => r.status === "running" || r.status === "queued");
+  const shipped = runs.filter(r => r.status === "done");
+  const row = (r, icon, why) => `<div class="inbox-row" data-open="${esc(r.id)}"><span>${icon}</span>
+    <div class="what"><b>${esc(r.id)} · ${esc(title(r))}</b><div class="why">${why}</div></div>
+    <span class="pill">${ago(r.updated_at)}</span></div>`;
+  const section = (head, items, empty) => `<h2>${head} <span class="pill">${items.length}</span></h2>${items.join("") || `<div class="empty">${empty}</div>`}`;
+  return section("Needs attention", failed.map(r => row(r, "⛔", esc(r.error || "Failed"))), "Nothing is blocked.")
+    + section("In progress", running.map(r => row(r, "◐", `${esc(ROLE[r.stage] || r.stage)} · stage ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}`)), "Nothing is running.")
+    + section("Shipped", shipped.map(r => row(r, "✓", `Committed ${r.commit ? "<code class='k'>" + esc(r.commit.slice(0, 8)) + "</code>" : ""} on <code class="k">${esc(r.branch || "")}</code>${r.pushed ? " · pushed to the repo" : ""}`)), "Nothing shipped yet.");
+}
+
+function pageAgents() {
+  const current = runs.find(r => r.status === "running");
+  const stats = {};
+  AGENTS.forEach(a => stats[a.role] = { calls: 0, secs: 0, tin: 0, tout: 0, tools: 0, last: null });
+  Object.values(detailCache).forEach(d => (d.events || []).forEach(e => {
+    if (e.type !== "agent_end" || !stats[e.role]) return;
+    const s = stats[e.role];
+    s.calls++; s.secs += e.duration_s || 0; s.tin += e.tokens_in || 0; s.tout += e.tokens_out || 0; s.tools += e.tool_calls || 0;
+    if (!s.last || (e.ts || "") >= (s.last.ts || "")) s.last = { run: d.id, ts: e.ts, output: e.output, ok: e.ok };
+  }));
+  const model = (health && health.model) || "local model";
+  const tiles = AGENTS.map(a => {
+    const s = stats[a.role];
+    const busy = current && current.stage === a.stage;
+    const state = busy ? `<span class="pill on">Working on ${esc(current.id)}</span>` : '<span class="pill">Idle</span>';
+    const avg = s.calls ? Math.round(s.secs / s.calls) + "s" : "-";
+    return `<div class="tile"><h3><span class="who" style="background:${a.color}">${a.name[0]}</span>${a.name} ${state}</h3>
+      <div class="sub2">${esc(a.does)}</div>
+      <div class="stat"><span>Calls</span><b>${s.calls}</b></div>
+      <div class="stat"><span>Average time</span><b>${avg}</b></div>
+      <div class="stat"><span>Tokens in / out</span><b>${fmt(s.tin)} / ${fmt(s.tout)}</b></div>
+      <div class="stat"><span>Tool calls</span><b>${s.tools}</b></div>
+      ${s.last ? `<div class="sub2" style="margin:8px 0 0">Last: ${runLink({ id: s.last.run })} · ${esc((s.last.ts || "").slice(11, 19))}</div>${s.last.output ? `<div class="snippet">${esc(s.last.output.slice(-300))}</div>` : ""}` : ""}
+    </div>`;
+  }).join("");
+  return `<p>Each agent is one <code class="k">opencode run</code> call on <b>${esc(model)}</b>. Only one agent talks to the model at a time.</p>
+    <div class="grid">${tiles}</div>
+    ${LIVE ? "" : '<p class="hint">Demo data: agent stats appear once the server runs.</p>'}`;
+}
+
+function pageGates() {
+  const rows = GATES.map(g => {
+    let pass = 0, fail = 0;
+    runs.forEach(r => (r.gates || []).forEach(x => { if (x.name === g.name) x.passed ? pass++ : fail++; }));
+    return `<tr><td><b>${esc(g.name)}</b></td><td>${g.blocking ? "Blocks" : "Warns"}</td><td>${esc(g.does)}</td>
+      <td>${pass + fail ? `<span class="pill ok">${pass} pass</span> ${fail ? `<span class="pill bad">${fail} fail</span>` : ""}` : '<span class="pill">not run</span>'}</td></tr>`;
+  }).join("");
+  const latest = runs.find(r => (r.gates || []).length);
+  const latestRows = latest ? latest.gates.map(g => `<tr><td>${g.passed ? "✓" : g.blocking ? "✗" : "!"} ${esc(g.name)}</td><td><div class="snippet" style="margin:0;max-height:90px">${esc(g.detail || "")}</div></td></tr>`).join("") : "";
+  return `<p>Gates are the factory's own checks, run by scripts after every implement attempt. A failing blocking gate sends its output back to the implementer for the next attempt.</p>
+    <table class="t"><tr><th>Gate</th><th>Type</th><th>Check</th><th>Results (last attempt of each run)</th></tr>${rows}</table>
+    <h2>Latest results ${latest ? "· " + runLink(latest) + " · attempt " + latest.attempt : ""}</h2>
+    ${latest ? `<table class="t">${latestRows}</table>` : '<div class="empty">No gates have run yet.</div>'}`;
+}
+
+function pageAuto() {
+  const current = runs.find(r => r.status === "running");
+  const idx = current ? STAGES.indexOf(current.stage) : -1;
+  const flow = STAGES.map((s, i) => `<span class="st ${i === idx ? "cur" : i < idx ? "past" : ""}">${esc(s)}</span>`).join('<span class="arrow">→</span>');
+  const f = (health && health.floor) || { enabled: false };
+  const last = f.last || {};
+  const floor = !LIVE ? '<div class="empty">Start the server to see reporting.</div>'
+    : !f.enabled ? `<p><span class="pill">Off</span> Set <code class="k">floor_url</code> in config.yaml and the <code class="k">FACTORY_FLOOR_TOKEN</code> environment variable, then restart the server. Check with <code class="k">factory floor-check</code>.</p>`
+    : `<table class="t">
+        <tr><td>Endpoint</td><td><code class="k">${esc(f.url)}</code></td></tr>
+        <tr><td>Reporting</td><td>${f.started ? '<span class="pill ok">Active</span>' : '<span class="pill">Waiting for the first run</span>'}</td></tr>
+        <tr><td>Status sent</td><td>${esc(f.status || "-")} · stage ${esc(f.stage || "-")}</td></tr>
+        <tr><td>Last report</td><td>${last.type ? `${esc(last.type)} → <span class="pill ${last.code === 202 ? "ok" : "bad"}">${last.code ?? "no reply"}</span> at ${esc((last.at || "").slice(11, 19))}` : "-"}${last.detail ? `<div class="snippet">${esc(last.detail)}</div>` : ""}</td></tr>
+      </table>`;
+  return `<h2>Pipeline</h2>
+    <div class="flow">${flow}</div>
+    <p class="hint">${current ? `${runLink(current)} is at <b>${esc(current.stage)}</b>${current.attempt ? `, attempt ${current.attempt}` : ""}.` : "No run is in progress."} Runs go one at a time; implement → gates → review repeats up to the attempt limit.</p>
+    <h2>Factory Floor reporting</h2>
+    <p class="hint">Stages at the start, a stage message on every move, a heartbeat every 60 s, and the compulsory <code class="k">done</code> when a run ships.</p>
+    ${floor}`;
+}
+
+function pageHelp() {
+  return `<h2>Start a build</h2>
+    <ol>
+      <li><b>From a git repo:</b> click <b>+</b> next to Projects and add the repo's https URL, username and an access token with write access. Press ▶ on the project to build what its problem statement asks for.</li>
+      <li><b>From a local repo:</b> click <b>+ New run</b>, choose <i>Local repository path</i> and describe the feature.</li>
+    </ol>
+    <h2>Problem statement</h2>
+    <p>The factory looks for the file set on the project, then <code class="k">PROBLEM_STATEMENT.md</code> or <code class="k">PROBLEM.md</code>, then a PDF named like problem, statement, requirements, spec or brief (or the only PDF), then <code class="k">README.md</code>. PDF text is extracted automatically; scanned PDFs are not supported.</p>
+    <h2>What happens</h2>
+    <p>Planner → test writer → implementer → gates → reviewer, on a new <code class="k">factory/run-NNN</code> branch. Project runs push that branch to the repo; <code class="k">main</code> is never touched.</p>
+    <h2>Board columns</h2>
+    <p><b>Todo</b> queued · <b>In Progress</b> planning, testing or building · <b>In Review</b> review and commit · <b>Blocked</b> failed, see the reason on the card · <b>Done</b> shipped.</p>`;
+}
+
+function pageSettings() {
+  const model = (health && health.model) || "-";
+  const f = (health && health.floor) || {};
+  return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
+    <table class="t">
+      <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
+      <tr><td><code class="k">model</code></td><td>${esc(model)}</td><td>The model every agent uses, in opencode's provider/model form.</td></tr>
+      <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
+      <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 900).</td></tr>
+      <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
+      <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
+      <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
+      <tr><td><code class="k">floor_url</code></td><td>${f.enabled ? esc(f.url) : "off"}</td><td>Factory Floor endpoint; the team token goes in <code class="k">FACTORY_FLOOR_TOKEN</code>.</td></tr>
+    </table>
+    <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
 }
 
 async function renderDrawer() {
@@ -254,7 +503,7 @@ async function renderDrawer() {
   if (LIVE) {
     try { const res = await fetch(`/api/runs/${encodeURIComponent(openId)}`); if (res.ok) { r = await res.json(); events = r.events; } } catch (e) { /* keep last data */ }
   }
-  document.getElementById("d-title").textContent = `${r.id} · ${r.request.split("\n")[0]}`;
+  document.getElementById("d-title").textContent = `${r.id} · ${title(r)}`;
   const u = r.usage;
   const gates = (r.gates || []).map(g => {
     const cls = g.passed ? "pass" : g.blocking ? "fail" : "warn";
@@ -267,7 +516,8 @@ async function renderDrawer() {
     <dl class="kv">
       <dt>Status</dt><dd>${esc(r.status)} · ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}</dd>
       <dt>Repo</dt><dd>${esc(r.repo)}</dd>
-      <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}</dd>
+      ${r.problem_path ? `<dt>Problem</dt><dd>${esc(r.problem_path)}</dd>` : ""}
+      <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
       ${r.error ? `<dt>Error</dt><dd style="color:var(--blocked)">${esc(r.error)}</dd>` : ""}
@@ -281,41 +531,133 @@ async function renderDrawer() {
 async function load() {
   if (!LIVE) return;
   try {
-    const res = await fetch("/api/runs");
-    if (res.ok) { runs = await res.json(); render(); }
+    const [r1, r2] = await Promise.all([fetch("/api/runs"), fetch("/api/projects")]);
+    if (r1.ok && r2.ok) { runs = await r1.json(); projects = await r2.json(); render(); }
   } catch (e) { /* server restarting; try again next tick */ }
 }
+async function loadFloor() {
+  if (!LIVE) return;
+  const el = document.getElementById("floor");
+  try {
+    health = await (await fetch("/api/health")).json();
+    const f = health.floor || {};
+    if (page === "auto" || page === "settings") renderPage();
+    el.hidden = false;
+    if (!f.enabled) { el.className = "meter"; el.textContent = "Floor: off"; return; }
+    const last = f.last || {};
+    const ok = last.code === 202;
+    el.className = "meter " + (last.type ? (ok ? "ok" : "bad") : "");
+    el.textContent = !last.type ? "Floor: waiting for first run"
+      : `Floor: ${ok ? "✓" : "✗"} ${last.type} ${last.code ?? ""}`.trim() + (f.status ? ` · ${f.status}` : "");
+    el.title = last.detail ? `Last reply: ${last.detail}` : `Last report at ${last.at || "-"}`;
+  } catch (e) { /* server restarting */ }
+}
+async function errorText(res, fallback) {
+  const err = await res.json().catch(() => ({}));
+  if (typeof err.detail === "string") return err.detail;
+  if (Array.isArray(err.detail)) return err.detail.map(d => d.msg).join("; ");
+  return fallback;
+}
+async function startProjectRun(id, request) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(id)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: request || "" }) });
+  if (!res.ok) { alert(await errorText(res, "Could not start the run.")); return false; }
+  load(); return true;
+}
 
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
+  const rail = e.target.closest(".rail-item[data-page]");
+  if (rail) { showPage(rail.dataset.page); return; }
+  if (e.target.closest("a[data-open]")) e.preventDefault();
+  const runBtn = e.target.closest("[data-run-project]");
+  if (runBtn) { e.stopPropagation(); if (LIVE) startProjectRun(runBtn.dataset.runProject); return; }
+  const delBtn = e.target.closest("[data-delete-project]");
+  if (delBtn) {
+    e.stopPropagation();
+    const p = projects.find(x => x.id === delBtn.dataset.deleteProject);
+    if (LIVE && p && confirm(`Remove project "${p.name}" and its saved token from the factory? The repo and past runs are not touched.`)) {
+      await fetch(`/api/projects/${encodeURIComponent(p.id)}`, { method: "DELETE" }); load();
+    }
+    return;
+  }
   const card = e.target.closest("[data-id], [data-open]");
   if (card) { openId = card.dataset.id || card.dataset.open; document.getElementById("drawer").classList.add("open"); renderDrawer(); return; }
   const nav = e.target.closest("[data-view]");
   if (nav) {
+    if (page !== "runs") showPage("runs");
     view = nav.dataset.view;
     document.querySelectorAll("[data-view]").forEach(n => n.classList.toggle("active", n === nav));
-    document.getElementById("view-title").textContent = view.startsWith("project:") ? view.slice(8) : nav.textContent.replace(/[0-9]+$/, "").replace(/^[^A-Za-z]+/, "").trim();
     render();
   }
 });
 document.getElementById("d-close").onclick = () => { openId = null; document.getElementById("drawer").classList.remove("open"); };
 const modal = document.getElementById("modal");
-document.getElementById("new-run-btn").onclick = () => { modal.classList.add("open"); document.getElementById("f-err").textContent = LIVE ? "" : "Demo mode: start the server to create runs."; };
+const target = document.getElementById("f-target");
+function syncTarget() {
+  const local = target.value === "__local";
+  document.getElementById("local-fields").hidden = !local;
+  document.getElementById("f-request-hint").hidden = local;
+  document.getElementById("f-request").placeholder = local ? "Describe the feature to build" : "Optional: a specific feature. Empty = build the problem statement.";
+}
+target.onchange = syncTarget;
+document.getElementById("new-run-btn").onclick = () => {
+  const current = view.startsWith("project:") ? view.slice(8) : null;
+  target.innerHTML = projects.map(p => `<option value="${esc(p.id)}" ${p.id === current ? "selected" : ""}>${esc(p.name)} (${esc(host(p.git_url))})</option>`).join("") + '<option value="__local">Local repository path</option>';
+  if (!projects.length) target.value = "__local";
+  syncTarget();
+  modal.classList.add("open");
+  document.getElementById("f-err").textContent = LIVE ? "" : "Demo mode: start the server to create runs.";
+};
 document.getElementById("f-cancel").onclick = () => modal.classList.remove("open");
 document.getElementById("new-run-form").onsubmit = async e => {
   e.preventDefault();
   if (!LIVE) return;
-  const body = { repo: document.getElementById("f-repo").value.trim(), request: document.getElementById("f-request").value.trim(), project: document.getElementById("f-project").value.trim() || null };
+  const request = document.getElementById("f-request").value.trim();
+  const errEl = document.getElementById("f-err");
+  if (target.value !== "__local") {
+    if (await startProjectRun(target.value, request)) { modal.classList.remove("open"); e.target.reset(); }
+    return;
+  }
+  const repoPath = document.getElementById("f-repo").value.trim();
+  if (!repoPath || request.length < 3) { errEl.textContent = "Enter a repository path and a feature request."; return; }
+  const body = { repo: repoPath, request, project: document.getElementById("f-project").value.trim() || null };
   const res = await fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) { const err = await res.json().catch(() => ({})); document.getElementById("f-err").textContent = typeof err.detail === "string" ? err.detail : "Could not start the run."; return; }
+  if (!res.ok) { errEl.textContent = await errorText(res, "Could not start the run."); return; }
   modal.classList.remove("open"); e.target.reset(); load();
 };
 
-if (LIVE) { load(); setInterval(load, 3000); }
+const projectModal = document.getElementById("project-modal");
+document.getElementById("add-project-btn").onclick = () => {
+  projectModal.classList.add("open");
+  document.getElementById("p-err").textContent = LIVE ? "" : "Demo mode: start the server to add projects.";
+};
+document.getElementById("p-cancel").onclick = () => { projectModal.classList.remove("open"); document.getElementById("project-form").reset(); };
+document.getElementById("project-form").onsubmit = async e => {
+  e.preventDefault();
+  if (!LIVE) return;
+  const errEl = document.getElementById("p-err"), save = document.getElementById("p-save");
+  const val = id => document.getElementById(id).value.trim();
+  const body = { name: val("p-name"), git_url: val("p-url"), username: val("p-user"), token: document.getElementById("p-token").value, problem_path: val("p-problem") || null, test_command: val("p-test") || null };
+  errEl.textContent = ""; save.disabled = true; save.textContent = "Checking access...";
+  try {
+    const res = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) { errEl.textContent = await errorText(res, "Could not save the project."); return; }
+    const p = await res.json();
+    projectModal.classList.remove("open"); e.target.reset();
+    view = "project:" + p.id; await load();
+  } finally { save.disabled = false; save.textContent = "Check access and save"; }
+};
+
+if (LIVE) {
+  load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000);
+  setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
+}
 else {
   document.getElementById("demo-banner").hidden = false;
   const t = m => new Date(Date.now() - m * 60000).toISOString();
   const usage = (i, o, s, c) => ({ agent_calls: c, tokens_in: i, tokens_out: o, agent_seconds: s });
+  projects = [{ id: "invoice-service", name: "Invoice service", git_url: "https://github.com/acme/invoice-service.git", has_token: true }];
   runs = [
+    { id: "RUN-006", title: "Invoice service: monthly billing API", request: "", project: "Invoice service", project_id: "invoice-service", problem_path: "PROBLEM_STATEMENT.md", status: "done", stage: "done", attempt: 1, pushed: true, usage: usage(98000, 3600, 640, 5), updated_at: t(15) },
     { id: "RUN-005", request: "Add CSV export to the invoices table", project: "billing", status: "queued", stage: "queued", attempt: 0, usage: usage(0, 0, 0, 0), updated_at: t(2) },
     { id: "RUN-004", request: "Add rate limiting to the public API", project: "public-api", status: "running", stage: "implement", attempt: 2, usage: usage(61000, 2400, 410, 4), updated_at: t(1) },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },

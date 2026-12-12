@@ -2,20 +2,34 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from . import gates as G
 from . import prompts, repo
 from .agents import AgentResult, AgentRunner
 from .config import Config
+from .floor import NOW as _NOW
+from .floor import NullReporter
+from .projects import ProjectStore
 from .store import Recorder, Run, RunStore, now_iso
 
 
 class Pipeline:
-    def __init__(self, store: RunStore, config: Config, runner: AgentRunner):
+    def __init__(self, store: RunStore, config: Config, runner: AgentRunner,
+                 projects: ProjectStore | None = None, reporter: NullReporter | None = None):
         self.store = store
         self.config = config
         self.runner = runner
+        self.projects = projects
+        self.reporter = reporter or NullReporter()
+
+    def _report(self, method: str, *args) -> None:
+        """Tell Factory Floor. A reporting problem must never break a run."""
+        try:
+            getattr(self.reporter, method)(*args)
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     # -- helpers ---------------------------------------------------------------
 
@@ -23,12 +37,18 @@ class Pipeline:
         run.status, run.stage = "running", stage
         self.store.save(run)
         rec.event("stage", stage=stage, attempt=run.attempt)
+        note = f"Attempt {run.attempt}: " if run.attempt > 1 and stage == "implement" else ""
+        self._report("stage", run, stage, note + f"{_NOW.get(stage, stage)} ({run.id})")
 
     def _agent(self, run: Run, rec: Recorder, role: str, prompt: str, workdir: Path,
                session_id: str | None = None) -> AgentResult:
         rec.event("agent_start", role=role, attempt=run.attempt, prompt_chars=len(prompt),
                   followup=bool(session_id))
-        result = self.runner.run(role, prompt, workdir, session_id=session_id)
+        self._report("agent", True)
+        try:
+            result = self.runner.run(role, prompt, workdir, session_id=session_id)
+        finally:
+            self._report("agent", False)
         usage = run.usage
         usage["agent_calls"] += 1
         usage["tokens_in"] += result.tokens_in
@@ -56,6 +76,8 @@ class Pipeline:
 
     def _gates(self, run: Run, work: Path) -> list[G.GateResult]:
         cfg = self.config
+        if not run.test_command:  # a new project may only now have a test setup
+            run.test_command = repo.detect_test_command(work)
         changed = repo.changed_files(work)
         diff_text = repo.diff(work, max_chars=200_000)
         results = [
@@ -75,13 +97,24 @@ class Pipeline:
         rec = Recorder(self.store, run.id)
         cfg = self.config
         rec.event("run_start", request=run.request, repo=run.repo, model=cfg.model)
+        self._report("run_started", run)
         try:
             self._stage(run, rec, "understand")
-            work = repo.create_worktree(
-                Path(run.repo), self.store.run_dir(run.id) / "workspace", run.branch
-            )
+            project = self._project(run)
+            workspace = self.store.run_dir(run.id) / "workspace"
+            if project:
+                work = repo.clone_branch(project.git_url, workspace, run.branch,
+                                         repo.askpass_script(self.projects.root),
+                                         project.username, project.token)
+                rec.event("cloned", url=project.git_url, branch=run.branch)
+                if not run.request:
+                    self._load_problem_statement(run, rec, work, project.problem_path)
+                run.test_command = (project.test_command or repo.detect_test_command(work)
+                                    or cfg.test_command)
+            else:
+                work = repo.create_worktree(Path(run.repo), workspace, run.branch)
+                run.test_command = cfg.test_command or repo.detect_test_command(work)
             run.workspace = str(work)
-            run.test_command = cfg.test_command or repo.detect_test_command(work)
             repo_map = repo.repo_map(work)
             standards = cfg.standards()
             baseline = G.command_gate("baseline-tests", run.test_command, work, cfg.test_timeout_s)
@@ -114,6 +147,7 @@ class Pipeline:
 
                 self._stage(run, rec, "gates")
                 results = self._gates(run, work)
+                self._report("tests", next((g.detail for g in results if g.name == "tests"), ""))
                 run.gates = [g.to_dict() for g in results]
                 self.store.save(run)
                 rec.event("gates", attempt=attempt, gates=run.gates)
@@ -144,16 +178,22 @@ class Pipeline:
 
                 # The reviewer may have touched files; the tests must still pass.
                 recheck = G.command_gate("tests", run.test_command, work, cfg.test_timeout_s)
+                self._report("tests", recheck.detail)
                 if not recheck.passed:
                     feedback = f"[tests after review] {recheck.detail}"
                     rec.event("attempt_failed", attempt=attempt, reason="tests after review")
                     continue
 
                 self._stage(run, rec, "commit")
-                run.commit = repo.commit(work, f"feat: {run.request.splitlines()[0][:72]}\n\n"
-                                               f"Built by Software Factory run {run.id}.")
+                run.commit = repo.commit(work, commit_message(run))
+                if project:
+                    self._stage(run, rec, "push")
+                    repo.push_branch(work, run.branch, repo.askpass_script(self.projects.root),
+                                     project.username, project.token)
+                    run.pushed = True
+                    rec.event("pushed", branch=run.branch, url=project.git_url)
                 run.status, run.stage = "done", "done"
-                rec.event("run_done", commit=run.commit, branch=run.branch)
+                rec.event("run_done", commit=run.commit, branch=run.branch, pushed=run.pushed)
                 break
             else:
                 run.status, run.stage = "failed", "failed"
@@ -167,17 +207,68 @@ class Pipeline:
             run.finished_at = now_iso()
             self.store.save(run)
             write_report(self.store, run)
+            self._report("run_finished", run)
         return run
+
+
+    def _project(self, run: Run):
+        if not run.project_id:
+            return None
+        project = self.projects.get(run.project_id) if self.projects else None
+        if not project:
+            raise repo.RepoError(f"Project {run.project_id} no longer exists.")
+        return project
+
+    def _load_problem_statement(self, run: Run, rec: Recorder, work: Path,
+                                preferred: str | None) -> None:
+        found = repo.find_problem_statement(work, preferred)
+        if not found:
+            raise repo.ProblemStatementError(
+                "No problem statement found in the repo. Looked for PROBLEM_STATEMENT.md, "
+                "PROBLEM.md, a PDF named like problem/statement/requirements, and README.md. "
+                "Set the problem statement file on the project."
+            )
+        path, text = found
+        run.problem_path = path
+        run.title = problem_title(text, path)
+        source = (f"text extracted from `{path}` (a PDF; do not try to open the PDF yourself)"
+                  if path.lower().endswith(".pdf") else f"`{path}`")
+        run.request = (
+            f"Build what the problem statement in {source} asks for, as a complete, working "
+            f"project in this repository, with automated tests.\n\n--- {path} ---\n{text}"
+        )
+        self.store.save(run)
+        rec.event("problem_statement", path=path, chars=len(text), title=run.title)
+
+
+def problem_title(text: str, path: str) -> str:
+    lines = [ln.strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not re.fullmatch(r"\[page \d+\]", ln)]
+    for line in lines:
+        if line.startswith("#"):
+            return line.lstrip("#").strip()[:120] or path
+    return (lines[0] if lines else path)[:120]
+
+
+def commit_message(run: Run) -> str:
+    subject = (run.title or run.request.splitlines()[0]).strip()
+    if len(subject) > 72:
+        subject = subject[:72].rsplit(" ", 1)[0] + "..."
+    body = f"Built by Software Factory run {run.id}."
+    if run.problem_path:
+        body += f"\nSource: {run.problem_path}"
+    return f"feat: {subject}\n\n{body}"
 
 
 def write_report(store: RunStore, run: Run) -> Path:
     u = run.usage
     lines = [
-        f"# {run.id}: {run.request.splitlines()[0]}",
+        f"# {run.id}: {run.title or run.request.splitlines()[0]}",
         "",
         f"- Status: **{run.status}**" + (f" ({run.error})" if run.error else ""),
         f"- Repo: `{run.repo}`",
-        f"- Branch: `{run.branch}`" + (f", commit `{run.commit[:10]}`" if run.commit else ""),
+        f"- Branch: `{run.branch}`" + (f", commit `{run.commit[:10]}`" if run.commit else "")
+        + (" (pushed)" if run.pushed else ""),
         f"- Attempts: {run.attempt}",
         f"- Test command: `{run.test_command}`",
         (f"- Agent calls: {u['agent_calls']}, tokens in/out: {u['tokens_in']}/{u['tokens_out']}, "

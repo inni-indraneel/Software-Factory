@@ -22,6 +22,10 @@ class Run:
     request: str
     repo: str
     project: str
+    project_id: str | None = None  # set for runs on a remote git project
+    title: str = ""
+    problem_path: str | None = None
+    pushed: bool = False
     status: str = "queued"
     stage: str = "queued"
     attempt: int = 0
@@ -53,7 +57,7 @@ class RunStore:
     def run_dir(self, run_id: str) -> Path:
         return self.root / run_id
 
-    def create(self, request: str, repo: str, project: str | None = None) -> Run:
+    def _next_id(self) -> str:
         with self._lock:
             numbers = [
                 int(p.name.split("-")[1]) for p in self.root.glob("RUN-*")
@@ -61,10 +65,29 @@ class RunStore:
             ]
             run_id = f"RUN-{(max(numbers, default=0) + 1):03d}"
             self.run_dir(run_id).mkdir(parents=True)
+        return run_id
+
+    def create(self, request: str, repo: str, project: str | None = None) -> Run:
+        """A run on a local git repository."""
+        run_id = self._next_id()
         repo_path = str(Path(repo).resolve())
         run = Run(
-            id=run_id, request=request, repo=repo_path,
+            id=run_id, request=request, repo=repo_path, title=request.splitlines()[0][:120],
             project=project or Path(repo_path).name, branch=f"factory/{run_id.lower()}",
+        )
+        self.save(run)
+        return run
+
+    def create_for_project(self, project_id: str, project_name: str, git_url: str,
+                           request: str = "") -> Run:
+        """A run on a remote project. An empty request means: build the repo's problem
+        statement (found after cloning)."""
+        run_id = self._next_id()
+        request = request.strip()
+        run = Run(
+            id=run_id, request=request, repo=git_url, project=project_name,
+            project_id=project_id, branch=f"factory/{run_id.lower()}",
+            title=request.splitlines()[0][:120] if request else "Build from the problem statement",
         )
         self.save(run)
         return run
@@ -85,6 +108,14 @@ class RunStore:
     def list(self) -> list[Run]:
         runs = [self.load(p.name) for p in sorted(self.root.glob("RUN-*"))]
         return sorted((r for r in runs if r), key=lambda r: r.created_at, reverse=True)
+
+    def usage_totals(self) -> dict:
+        """Running totals over every run in this store (what Factory Floor wants)."""
+        totals = {"agent_calls": 0, "tokens_in": 0, "tokens_out": 0, "agent_seconds": 0.0}
+        for run in self.list():
+            for key in totals:
+                totals[key] += run.usage.get(key, 0)
+        return totals
 
     def events(self, run_id: str, limit: int = 500) -> list[dict]:
         path = self.run_dir(run_id) / "events.jsonl"
