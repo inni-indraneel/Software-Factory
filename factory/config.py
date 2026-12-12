@@ -35,6 +35,13 @@ class Config:
     lint_command: str | None = None
     standards_path: str = str(PACKAGE_DIR / "standards.md")
     secret_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_SECRET_PATTERNS))
+    # Browser tests (Playwright). "auto": run them when the project has a UI (or a Playwright
+    # setup); "on": always; "off": never. Needs an installed Chrome/Chromium/Edge, or
+    # e2e_browser_path; the factory never downloads a browser.
+    e2e: str = "auto"
+    e2e_timeout_s: int = 600
+    e2e_command: str | None = None  # replaces `npx playwright test ...` (for custom setups)
+    e2e_browser_path: str | None = None
     # Factory Floor reporting (the organisers' live screen). Off unless floor_url is set.
     # Prefer the FACTORY_FLOOR_TOKEN environment variable over putting the token in a file.
     floor_url: str | None = None  # e.g. http://SERVER:8787/v1/events

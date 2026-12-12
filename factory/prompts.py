@@ -105,6 +105,50 @@ def change_request(text: str, base_branch: str, problem_path: str | None) -> str
     )
 
 
+def browser_tester(task: str, plan: dict, browser_path: str | None, has_setup: bool,
+                   example: str) -> str:
+    """The prompt for the Playwright (browser) tester."""
+    browser = (f"A browser is installed at {browser_path}. The environment variable "
+               "PLAYWRIGHT_CHROME_EXECUTABLE already points to it; use it as in the example "
+               "and never run `npx playwright install` (it downloads a browser)."
+               if browser_path else
+               "Use Playwright's own Chromium; do not run `npx playwright install`.")
+    setup = ("A Playwright setup already exists: read it and add tests for acceptance "
+             "criteria that are not covered yet." if has_setup else
+             "There is no Playwright setup yet: create `playwright.config.js` (see the example) "
+             "and an `e2e/` folder with the tests, and add `@playwright/test` to the "
+             "devDependencies of the package that holds the UI.")
+    return f"""You are the BROWSER TESTER in an autonomous software factory. The application
+is built and its unit tests pass. Your job is to test it the way a user does, in a real
+headless browser, with Playwright.
+
+Feature request:
+{task}
+
+Plan:
+{json.dumps(plan, indent=2)}
+
+{setup}
+
+How to work:
+1. Read the application code to learn its pages, buttons, labels, routes and API ports.
+2. Write Playwright tests (folder `e2e/`) that cover each acceptance criterion through the UI:
+   open the page, click, type, and assert on what the user sees. Prefer role/label/text
+   locators over CSS paths. Each test starts from a clean state.
+3. The config must start every server the app needs with `webServer` and wait for its port.
+4. Run the tests yourself: `npx playwright test --reporter=line` (from the folder that holds
+   the config). If a test fails because of a mistake in the TEST (a wrong selector, wrong
+   timing), fix the test. If it fails because the APP is wrong, leave the test as it is: it
+   has found a real bug, and the implementer will be told to fix it.
+5. Do NOT change application code, and do not weaken a test to make it pass.
+
+{browser}
+
+Example playwright.config.js (adapt the ports and start commands to this app):
+{example}
+{RULES}"""
+
+
 FINALIZE_PLAN = """Stop reading files and do not use any more tools. Using what you have
 already learned, reply now with ONLY the plan as a JSON object in a ```json block:
 {"summary": "...", "files": ["..."], "acceptance_criteria": ["..."], "test_plan": ["..."]}"""

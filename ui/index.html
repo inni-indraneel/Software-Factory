@@ -313,9 +313,9 @@
 <script>
 const LIVE = location.protocol.startsWith("http");
 const ROLE = { queued: "Queue", understand: "Coordinator", plan: "Planner", write_tests: "Tester",
-  implement: "Implementer", gates: "Gates", review: "Reviewer", commit: "Coordinator", push: "Coordinator",
+  implement: "Implementer", gates: "Gates", e2e: "Browser tester", review: "Reviewer", commit: "Coordinator", push: "Coordinator",
   done: "Coordinator", failed: "Coordinator" };
-const ROLE_COLOR = { Queue: "#9a9aa6", Coordinator: "#2b2b33", Planner: "#5e6ad2", Tester: "#3fae6a",
+const ROLE_COLOR = { Queue: "#9a9aa6", Coordinator: "#2b2b33", Planner: "#5e6ad2", Tester: "#3fae6a", "Browser tester": "#0f9fb3",
   Implementer: "#e0673a", Gates: "#8e6ad2", Reviewer: "#d14b8f" };
 const COLUMNS = [
   { key: "todo", label: "Todo", dot: "dot" },
@@ -332,11 +332,12 @@ let health = null;
 let settings = null;
 const detailCache = {};  // run id -> run with events (finished runs are cached for good)
 const PAGE_TITLES = { inbox: "Inbox", agents: "Agents", gates: "Gates", auto: "Automation", help: "Help", settings: "Settings" };
-const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"];
+const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "e2e", "review", "commit", "push"];
 const AGENTS = [
   { role: "planner", name: "Planner", stage: "plan", color: "#5e6ad2", does: "Reads the codebase and the request, then writes the plan: files to touch, acceptance criteria and a test plan." },
   { role: "tester", name: "Test writer", stage: "write_tests", color: "#3fae6a", does: "Writes automated tests for every acceptance criterion before any code is written." },
   { role: "implementer", name: "Implementer", stage: "implement", color: "#e0673a", does: "Writes the code until the whole test suite passes. Gets the gate failures and review issues on a retry." },
+  { role: "browser_tester", name: "Browser tester", stage: "e2e", color: "#0f9fb3", does: "Drives the running app in a headless browser with Playwright and tests each acceptance criterion the way a user would. Skipped for projects without a UI." },
   { role: "reviewer", name: "Reviewer", stage: "review", color: "#d14b8f", does: "Checks the diff against the request and the engineering standards, and passes or fails it." },
 ];
 const GATES = [
@@ -345,6 +346,7 @@ const GATES = [
   { name: "tests-added", blocking: true, does: "At least one test file was added or changed." },
   { name: "no-secrets", blocking: true, does: "No secret patterns (keys, tokens, passwords) in added lines." },
   { name: "lint", blocking: true, does: "The lint command exits 0 (only if lint_command is set)." },
+  { name: "e2e", blocking: true, does: "Playwright browser tests of the running app pass (UI projects only; a warning if no browser is available)." },
   { name: "scope", blocking: false, does: "Non-test changes stay in the files the plan named (warning only)." },
 ];
 let view = "all";
@@ -376,6 +378,7 @@ const LINE = [
   { key: "write_tests", label: "Test writer", short: "T", stages: ["write_tests"], bot: "🤖", agent: true, color: "#3fae6a", does: "Writes automated tests for every acceptance criterion before any code exists." },
   { key: "implement", label: "Implementer", short: "I", stages: ["implement"], bot: "🤖", agent: true, color: "#e0673a", does: "Writes the code until the whole test suite passes. On a retry it gets the gate failures and review issues." },
   { key: "gates", label: "Quality gates", short: "G", stages: ["gates"], bot: "🛡️", agent: false, color: "#8e6ad2", does: "Scripts check the work: tests pass, tests added, no secrets, something changed. A blocking failure sends the run back to the implementer." },
+  { key: "e2e", label: "Browser tester", short: "E", stages: ["e2e"], bot: "🌐", agent: true, color: "#0f9fb3", does: "Drives the running app in a headless browser (Playwright) and tests each acceptance criterion through the UI. Only for projects with a UI; skipped with a warning if no browser is installed. A failing browser test sends the run back to the implementer." },
   { key: "review", label: "Reviewer", short: "R", stages: ["review"], bot: "🤖", agent: true, color: "#d14b8f", does: "Checks the diff against the request and the engineering standards, and passes or fails it." },
   { key: "ship", label: "Commit & push", short: "S", stages: ["commit", "push"], bot: "🚀", agent: false, color: "#2b2b33", does: "Commits the result on the run's branch and pushes it to the repo." },
 ];
@@ -390,7 +393,7 @@ function lineState(r, i) {
   return i < at ? "done" : i === at ? "cur" : "todo";
 }
 function miniFlow(r) {
-  const parts = LINE.filter(l => ["plan", "write_tests", "implement", "review"].includes(l.key)).map(l => {
+  const parts = LINE.filter(l => ["plan", "write_tests", "implement", "e2e", "review"].includes(l.key)).map(l => {
     const st = lineState(r, LINE.indexOf(l));
     return `<span class="m ${st}" title="${esc(l.label)}">${st === "done" ? "✓" : l.short}</span>`;
   });
@@ -585,7 +588,7 @@ function pageHelp() {
     <h2>Problem statement</h2>
     <p>The factory looks for the file set on the project, then <code class="k">PROBLEM_STATEMENT.md</code> or <code class="k">PROBLEM.md</code>, then a PDF named like problem, statement, requirements, spec or brief (or the only PDF), then <code class="k">README.md</code>. PDF text is extracted automatically; scanned PDFs are not supported.</p>
     <h2>What happens</h2>
-    <p>Planner → test writer → implementer → gates → reviewer, on a new <code class="k">factory/run-NNN</code> branch. Project runs push that branch to the repo; <code class="k">main</code> is never touched.</p>
+    <p>Planner → test writer → implementer → gates → browser tester (UI projects) → reviewer, on a new <code class="k">factory/run-NNN</code> branch. Project runs push that branch to the repo; <code class="k">main</code> is never touched.</p>
     <h2>Board columns</h2>
     <p><b>Todo</b> queued · <b>In Progress</b> planning, testing or building · <b>In Review</b> review and commit · <b>Blocked</b> failed, see the reason on the card · <b>Done</b> shipped.</p>`;
 }
@@ -605,6 +608,7 @@ function pageSettings() {
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
       <tr><td><code class="k">lint_command</code></td><td>-</td><td>Optional; a failure blocks the run.</td></tr>
       <tr><td><code class="k">standards_path</code></td><td>-</td><td>The engineering standards the reviewer checks against.</td></tr>
+      <tr><td><code class="k">e2e</code></td><td>-</td><td>Browser tests with Playwright: <code class="k">auto</code> (UI projects), <code class="k">on</code> or <code class="k">off</code>. Uses an installed Chrome, or <code class="k">e2e_browser_path</code>; the factory never downloads a browser.</td></tr>
       <tr><td><code class="k">floor_url</code></td><td>${f.enabled ? esc(f.url) : "off"}</td><td>Factory Floor endpoint; the team token goes in <code class="k">FACTORY_FLOOR_TOKEN</code>.</td></tr>
     </table>
     <p class="hint">Project tokens are stored in <code class="k">runs/projects.json</code> on this machine only, and are never shown here.</p>`;
@@ -631,7 +635,7 @@ function agentCalls(events) {
   });
   return calls;
 }
-const ROLE_KEY = { planner: "plan", tester: "write_tests", implementer: "implement", reviewer: "review" };
+const ROLE_KEY = { planner: "plan", tester: "write_tests", implementer: "implement", browser_tester: "e2e", reviewer: "review" };
 function secs(n) { n = Math.round(n || 0); return n >= 60 ? `${Math.floor(n / 60)}m ${n % 60}s` : `${n}s`; }
 
 async function openAgents(runId) {
@@ -704,6 +708,11 @@ function renderAgents() {
     body += `<div class="loghead"><h4>Log</h4>${shownCall && shownCall.running ? '<span class="pill ok"><span class="livedot"></span> live</span>' : ""}<span class="hint" id="ag-log-meta"></span></div><div class="logbox" id="ag-log"></div>`;
     const last = [...cs].reverse().find(c => c.output);
     if (last) body += `<h4 style="margin:12px 0 0">Final output</h4><div class="snippet">${esc(last.output.slice(-900))}</div>`;
+    if (l.key === "e2e") {
+      const eg = (r.gates || []).find(g => g.name === "e2e");
+      body += eg ? `<h4 style="margin:12px 0 4px">Browser test result <span class="pill ${eg.passed ? "ok" : eg.blocking ? "bad" : "on"}">${eg.passed ? "pass" : eg.blocking ? "fail" : "skipped"}</span></h4><div class="snippet">${esc((eg.detail || "").slice(-1200))}</div>`
+        : '<div class="hint" style="margin-top:10px">No browser test result yet. This stage runs after the quality gates pass, and only for projects with a UI.</div>';
+    }
     if (l.key === "plan" && r.plan) body += `<h4 style="margin:12px 0 4px">Plan</h4><div class="snippet">${esc(r.plan.summary || "")}${(r.plan.files || []).length ? "\nFiles: " + esc(r.plan.files.join(", ")) : ""}${(r.plan.acceptance_criteria || []).map(a => "\n✓ " + esc(a)).join("")}</div>`;
     if (l.key === "review" && r.review) body += `<h4 style="margin:12px 0 4px">Verdict: ${esc(r.review.verdict)}</h4>${(r.review.issues || []).length ? `<div class="snippet">${r.review.issues.map(x => "· " + esc(x)).join("\n")}</div>` : ""}`;
     if (!cs.length) body += '<div class="empty">This agent has not been called yet.</div>';
@@ -736,6 +745,13 @@ function renderAgents() {
 }
 
 const DEMO_LOGS = {
+  "04-browser_tester.jsonl": [
+    { kind: "tool", at: "09:12:01", tool: "read", summary: "frontend/src/App.js", status: "completed", ms: 9, output: "function App() { ... <button>Create room</button> ... }" },
+    { kind: "text", at: "09:12:20", text: "The UI has a room form and a room list. I will write a test that creates a room and sees it in the list." },
+    { kind: "tool", at: "09:12:44", tool: "write", summary: "playwright.config.js (780 characters)", status: "completed", ms: 7, output: "" },
+    { kind: "tool", at: "09:13:02", tool: "write", summary: "e2e/rooms.spec.js (1204 characters)", status: "completed", ms: 6, output: "" },
+    { kind: "tool", at: "09:13:30", tool: "bash", summary: "npx playwright test --reporter=line", status: "completed", ms: 8420, output: "Running 3 tests using 1 worker\n  3 passed (8.1s)" },
+  ],
   "04-implementer.jsonl": [
     { kind: "tool", at: "07:42:03", tool: "read", summary: "src/app.js", status: "completed", ms: 12, output: "const express = require('express');\nconst app = express();" },
     { kind: "text", at: "07:42:19", text: "The app has no rate limiting. I will add a token-bucket middleware and apply it to every route." },
@@ -1095,6 +1111,17 @@ else {
         { ts: t(6), type: "agent_end", role: "implementer", attempt: 1, ok: true, duration_s: 233, tokens_in: 31000, tokens_out: 1100, tool_calls: 14, model: "therixai/qwen3-coder-next", output: "Implemented src/rateLimit.js and applied it in src/app.js." },
         { ts: t(5), type: "attempt_failed", attempt: 1, reason: "gates" },
         { ts: t(1), type: "agent_start", role: "implementer", attempt: 2, model: "therixai/qwen3-coder-next", log: "04-implementer.jsonl" },
+      ] },
+    { id: "RUN-007", request: "Chat room screen", project: "chat-app", repo: "https://github.com/acme/chat-app.git", project_id: "chat-app", branch: "factory/run-007", status: "running", stage: "e2e", attempt: 1, test_command: "(cd backend && npm test) && (cd frontend && npm test)", usage: usage(240000, 5200, 900, 5), updated_at: t(1),
+      gates: [{ name: "has-changes", passed: true, blocking: true, detail: "16 file(s) changed." }, { name: "tests", passed: true, blocking: true, detail: "15 tests passed." }, { name: "tests-added", passed: true, blocking: true, detail: "Test files changed." }],
+      events: [
+        { ts: t(9), type: "agent_start", role: "planner", attempt: 0, model: "therixai/qwen3-coder-next" },
+        { ts: t(8), type: "agent_end", role: "planner", attempt: 0, ok: true, duration_s: 60, tokens_in: 17000, tokens_out: 400, tool_calls: 5, model: "therixai/qwen3-coder-next", output: "{}" },
+        { ts: t(8), type: "agent_start", role: "tester", attempt: 0, model: "therixai/qwen3-coder-next" },
+        { ts: t(6), type: "agent_end", role: "tester", attempt: 0, ok: true, duration_s: 140, tokens_in: 30000, tokens_out: 900, tool_calls: 12, model: "therixai/qwen3-coder-next", output: "Wrote the tests." },
+        { ts: t(6), type: "agent_start", role: "implementer", attempt: 1, model: "therixai/qwen3-coder-next" },
+        { ts: t(3), type: "agent_end", role: "implementer", attempt: 1, ok: true, duration_s: 190, tokens_in: 60000, tokens_out: 1800, tool_calls: 24, model: "therixai/qwen3-coder-next", output: "Built the app." },
+        { ts: t(1), type: "agent_start", role: "browser_tester", attempt: 1, model: "therixai/qwen3-coder-next", log: "04-browser_tester.jsonl" },
       ] },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },
     { id: "RUN-002", request: "Fix timezone bug in monthly invoice dates", project: "billing", status: "failed", stage: "failed", attempt: 3, error: "Checks still failing after 3 attempts.", usage: usage(120000, 5200, 900, 8), updated_at: t(40) },
