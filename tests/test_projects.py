@@ -217,3 +217,92 @@ def test_project_ignores_the_global_test_command(config, remote, monkeypatch):
     assert run["status"] == "done", run["error"]
     assert run["test_command"] == detected  # found after the agents created pyproject.toml
     assert any(e["type"] == "test_command" and e["detected"] == "late" for e in run["events"])
+
+
+# -- Change requests ------------------------------------------------------------------------
+
+def impl_div(workdir, prompt, n):
+    calc = workdir / "calc.py"
+    assert "def mul" in calc.read_text(), "the change must start from the earlier work"
+    calc.write_text(calc.read_text() + "\n\ndef div(a, b):\n    return a / b\n")
+    (workdir / "tests" / "test_div.py").write_text(
+        "from calc import div\n\n\ndef test_div():\n    assert div(8, 2) == 4\n")
+    return "ok"
+
+
+def _build_then(config, remote, change_body, **roles):
+    """Ship a first build from the problem statement, then post a change request."""
+    app, client, runner = _client(config)
+    pid = _add_project(client, remote).json()["id"]
+    first = client.post(f"/api/projects/{pid}/runs", json={}).json()["id"]
+    app.state.worker.drain()
+    assert client.get(f"/api/runs/{first}").json()["pushed"] is True
+    for role, fn in roles.items():
+        runner.roles[role] = fn
+    res = client.post(f"/api/projects/{pid}/runs", json=change_body)
+    return app, client, runner, first, res
+
+
+def test_change_request_builds_on_the_latest_shipped_work(config, remote):
+    app, client, runner, first, res = _build_then(
+        config, remote, {"request": "Add div(a, b) that divides", "base": "latest"},
+        implementer=impl_div)
+    assert res.status_code == 201 and res.json()["kind"] == "change"
+    app.state.worker.drain()
+    run = client.get(f"/api/runs/{res.json()['id']}").json()
+
+    assert run["status"] == "done", run["error"]
+    assert run["base_branch"] == "factory/run-001" and run["pushed"] is True
+    assert any(e["type"] == "base" and e["from_run"] == first for e in run["events"])
+    prompt = [p for r, p in runner.calls if r == "planner"][-1]
+    assert "CHANGE REQUEST" in prompt and "Add div(a, b)" in prompt
+    assert "PROBLEM_STATEMENT.md" in prompt  # pointed at the original spec
+
+    # The new branch has the earlier commit plus the change, and main is untouched.
+    log = _git(remote, "log", "--format=%s", "factory/run-002").splitlines()
+    assert log[:2] == ["feat: Add div(a, b) that divides", "feat: Calculator service"]
+    files = _git(remote, "show", "--name-only", "--format=", "factory/run-002").split()
+    assert sorted(files) == ["calc.py", "tests/test_div.py"]
+    assert _git(remote, "log", "--oneline", "main").count("\n") == 1
+
+
+def test_change_request_on_a_chosen_branch(config, remote):
+    app, client, _, _, res = _build_then(
+        config, remote, {"request": "Add div", "base": "factory/run-001"}, implementer=impl_div)
+    app.state.worker.drain()
+    run = client.get(f"/api/runs/{res.json()['id']}").json()
+    assert run["status"] == "done" and run["base_branch"] == "factory/run-001"
+
+
+def test_latest_falls_back_to_the_default_branch_when_nothing_shipped(config, remote):
+    app, client, _ = _client(config)
+    pid = _add_project(client, remote).json()["id"]
+    run_id = client.post(f"/api/projects/{pid}/runs",
+                         json={"request": "Add mul(a, b)", "base": "latest"}).json()["id"]
+    app.state.worker.drain()
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["status"] == "done", run["error"]
+    assert run["base_branch"] == "main"
+    assert any(e["type"] == "base_fallback" for e in run["events"])
+
+
+def test_missing_base_branch_fails_clearly(config, remote):
+    app, client, _ = _client(config)
+    pid = _add_project(client, remote).json()["id"]
+    run_id = client.post(f"/api/projects/{pid}/runs",
+                         json={"request": "Add mul", "base": "factory/run-999"}).json()["id"]
+    app.state.worker.drain()
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["status"] == "failed" and "factory/run-999 is not in the repo" in run["error"]
+
+
+def test_change_request_validation(config, remote):
+    _, client, _ = _client(config)
+    pid = _add_project(client, remote).json()["id"]
+    url = f"/api/projects/{pid}/runs"
+    assert client.post(url, json={"base": "latest"}).status_code == 400  # no description
+    assert client.post(url, json={"request": "x y z", "base": "-rm"}).status_code == 400
+    assert client.post(url, json={"request": "x y z", "base": "a b"}).status_code == 400
+    build = client.post(url, json={"base": "default"})  # empty + default = the original build
+    assert build.status_code == 201 and build.json()["kind"] == "build"
+    assert "change_requests" in client.get("/api/health").json()["features"]

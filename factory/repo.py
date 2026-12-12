@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -168,18 +169,30 @@ def check_access(url: str, askpass: Path, username: str, token: str, cwd: Path) 
         raise _clean_error(exc, token) from None
 
 
+BRANCH_NAME = re.compile(r"^(?!-)[A-Za-z0-9._/-]{1,200}$")
+
+
 def clone_branch(url: str, dest: Path, branch: str, askpass: Path, username: str,
-                 token: str) -> Path:
-    """Clone the remote's default branch into dest and start a new branch there.
-    Works for an empty repo too (the branch becomes the first commit)."""
+                 token: str, base: str | None = None) -> str:
+    """Clone the repo into dest and start `branch` from `base` (a branch on the remote),
+    or from the default branch. Works for an empty repo too. Returns the base used."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         git([*_NO_HELPER, "clone", "--quiet", url, str(dest)], dest.parent,
             env=auth_env(askpass, username, token))
     except RepoError as exc:
         raise _clean_error(exc, token) from None
+    if base:
+        if not BRANCH_NAME.match(base) or git(
+                ["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], dest,
+                check=False).returncode != 0:
+            raise RepoError(f"Branch {base} is not in the repo.")
+        git(["checkout", "-q", "-b", branch, f"origin/{base}"], dest)
+        return base
+    default = git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], dest,
+                  check=False).stdout.strip().removeprefix("origin/")
     git(["checkout", "-q", "-b", branch], dest)
-    return dest
+    return default or "default branch"
 
 
 def push_branch(workdir: Path, branch: str, askpass: Path, username: str, token: str) -> None:

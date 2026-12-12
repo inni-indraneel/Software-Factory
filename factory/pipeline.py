@@ -117,10 +117,15 @@ class Pipeline:
             project = self._project(run)
             workspace = self.store.run_dir(run.id) / "workspace"
             if project:
-                work = repo.clone_branch(project.git_url, workspace, run.branch,
-                                         repo.askpass_script(self.projects.root),
-                                         project.username, project.token)
-                rec.event("cloned", url=project.git_url, branch=run.branch)
+                base = self._resolve_base(run, rec)
+                run.base_branch = repo.clone_branch(
+                    project.git_url, workspace, run.branch,
+                    repo.askpass_script(self.projects.root), project.username, project.token,
+                    base=base)
+                work = workspace
+                self.store.save(run)
+                rec.event("cloned", url=project.git_url, branch=run.branch,
+                          base=run.base_branch)
                 if not run.request:
                     self._load_problem_statement(run, rec, work, project.problem_path)
                 # A project brings its own stack: never fall back to the factory-wide
@@ -131,6 +136,7 @@ class Pipeline:
                 work = repo.create_worktree(Path(run.repo), workspace, run.branch)
                 run.test_command = cfg.test_command or repo.detect_test_command(work)
             run.workspace = str(work)
+            task = self._task(run, work, project)
             repo_map = repo.repo_map(work)
             standards = cfg.standards()
             baseline = G.command_gate("baseline-tests", run.test_command, work, cfg.test_timeout_s)
@@ -139,19 +145,19 @@ class Pipeline:
 
             self._stage(run, rec, "plan")
             res = self._agent(run, rec, "planner",
-                              prompts.planner(run.request, repo_map, standards, run.test_command),
+                              prompts.planner(task, repo_map, standards, run.test_command),
                               work)
-            run.plan = prompts.parse_plan(res.text, run.request)
+            run.plan = prompts.parse_plan(res.text, task)
             if not run.plan["parsed"]:
                 again = self._followup(run, rec, "planner", res, prompts.FINALIZE_PLAN, work)
                 if again:
-                    run.plan = prompts.parse_plan(again.text, run.request)
+                    run.plan = prompts.parse_plan(again.text, task)
             self.store.save(run)
             rec.event("plan", plan=run.plan)
 
             self._stage(run, rec, "write_tests")
             self._agent(run, rec, "tester",
-                        prompts.tester(run.request, run.plan, run.test_command), work)
+                        prompts.tester(task, run.plan, run.test_command), work)
             self._detect_late(run, rec, work)
 
             feedback = ""
@@ -159,7 +165,7 @@ class Pipeline:
                 run.attempt = attempt
                 self._stage(run, rec, "implement")
                 self._agent(run, rec, "implementer",
-                            prompts.implementer(run.request, run.plan, run.test_command,
+                            prompts.implementer(task, run.plan, run.test_command,
                                                 feedback, attempt), work)
 
                 self._stage(run, rec, "gates")
@@ -178,7 +184,7 @@ class Pipeline:
 
                 self._stage(run, rec, "review")
                 res = self._agent(run, rec, "reviewer",
-                                  prompts.reviewer(run.request, run.plan, repo.diff(work),
+                                  prompts.reviewer(task, run.plan, repo.diff(work),
                                                    standards), work)
                 run.review = prompts.parse_review(res.text)
                 if run.review["verdict"] == "inconclusive":
@@ -228,6 +234,32 @@ class Pipeline:
             self._report("run_finished", run)
         return run
 
+
+    def _resolve_base(self, run: Run, rec: Recorder) -> str | None:
+        """Where a project run starts: None means the repo's default branch."""
+        if run.base in (None, "", "default"):
+            return None
+        if run.base != "latest":
+            return run.base
+        prev = self.store.latest_shipped(run.project_id, before=run.created_at)
+        if prev and prev.id != run.id:
+            rec.event("base", resolved=prev.branch, from_run=prev.id)
+            return prev.branch
+        rec.event("base_fallback", reason="no earlier run of this project has shipped yet")
+        return None
+
+    def _task(self, run: Run, work: Path, project) -> str:
+        """What the agents are asked to do."""
+        if run.kind != "change":
+            return run.request
+        problem = None
+        if project:
+            try:
+                found = repo.find_problem_statement(work, project.problem_path)
+                problem = found[0] if found else None
+            except repo.RepoError:
+                problem = None
+        return prompts.change_request(run.request, run.base_branch or "default branch", problem)
 
     def _project(self, run: Run):
         if not run.project_id:

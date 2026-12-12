@@ -23,6 +23,9 @@ class Run:
     repo: str
     project: str
     project_id: str | None = None  # set for runs on a remote git project
+    kind: str = "build"  # "build" (problem statement or a feature) or "change" (change request)
+    base: str | None = None  # requested base: "latest", "default" or a branch name
+    base_branch: str | None = None  # the branch the run actually started from
     title: str = ""
     problem_path: str | None = None
     pushed: bool = False
@@ -79,18 +82,29 @@ class RunStore:
         return run
 
     def create_for_project(self, project_id: str, project_name: str, git_url: str,
-                           request: str = "") -> Run:
+                           request: str = "", base: str | None = None) -> Run:
         """A run on a remote project. An empty request means: build the repo's problem
-        statement (found after cloning)."""
+        statement (found after cloning). A request with a base other than the default branch
+        is a change request on top of earlier work; the base is resolved when the run starts,
+        so a change queued behind a running build builds on that build if it ships."""
         run_id = self._next_id()
         request = request.strip()
+        is_change = bool(request) and base not in (None, "default")
         run = Run(
             id=run_id, request=request, repo=git_url, project=project_name,
             project_id=project_id, branch=f"factory/{run_id.lower()}",
+            kind="change" if is_change else "build", base=base,
             title=request.splitlines()[0][:120] if request else "Build from the problem statement",
         )
         self.save(run)
         return run
+
+    def latest_shipped(self, project_id: str, before: str) -> Run | None:
+        """The project's most recent run that shipped and pushed, created before `before`."""
+        shipped = [r for r in self.list()
+                   if r.project_id == project_id and r.status == "done" and r.pushed
+                   and r.created_at <= before and r.branch]
+        return max(shipped, key=lambda r: (r.created_at, r.id), default=None)
 
     def save(self, run: Run) -> None:
         run.updated_at = now_iso()

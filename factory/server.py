@@ -42,6 +42,8 @@ class SettingsUpdate(BaseModel):
 
 class ProjectRun(BaseModel):
     request: str = Field("", description="Leave empty to build the repo's problem statement")
+    base: str | None = Field(None, description='Change request base: "latest" (the latest '
+                             'shipped factory work), "default" or a branch name')
 
 
 def create_app(config: Config, runner: AgentRunner | None = None,
@@ -69,7 +71,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True, "model": settings.current_model(), "model_mode": settings.mode,
-                "floor": reporter.status()}
+                "floor": reporter.status(), "features": ["change_requests", "model_toggle"]}
 
     @app.get("/api/settings")
     def get_settings() -> dict:
@@ -139,8 +141,14 @@ def create_app(config: Config, runner: AgentRunner | None = None,
         project = projects.get(project_id)
         if not project:
             raise HTTPException(404, f"No project {project_id}")
-        run = store.create_for_project(project.id, project.name, project.git_url,
-                                       body.request if body else "")
+        request = (body.request if body else "").strip()
+        base = (body.base or "").strip() if body else ""
+        if base and base not in ("latest", "default") and not repo.BRANCH_NAME.match(base):
+            raise HTTPException(400, f"Not a valid branch name: {base}")
+        if base and base != "default" and len(request) < 3:
+            raise HTTPException(400, "Describe the change request.")
+        run = store.create_for_project(project.id, project.name, project.git_url, request,
+                                       base or None)
         worker.submit(run.id)
         return run.to_dict()
 
