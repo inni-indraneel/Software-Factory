@@ -109,10 +109,13 @@ def test_a_broken_logger_does_not_stop_the_command(tmp_path):
 
 
 def test_runner_writes_the_log_live_and_redacts_secrets(tmp_path, config):
+    go = tmp_path / "go"
     script = tmp_path / "fake-opencode"
     event = json.dumps({"type": "text", "part": {"type": "text", "text": f"token {TOKEN}"}})
-    script.write_text(f"#!/bin/sh\necho '{event}'\nsleep 2\necho '{json.dumps(STEP)}'\n"
-                      "echo 'plain line'\necho 'bad' >&2\n")
+    # The agent prints one event, then waits for the test's signal before finishing, so the
+    # test decides when the call ends and never depends on timing.
+    script.write_text(f"#!/bin/sh\necho '{event}'\nwhile [ ! -f '{go}' ]; do sleep 0.05; done\n"
+                      f"echo '{json.dumps(STEP)}'\necho 'plain line'\necho 'bad' >&2\n")
     script.chmod(0o755)
     cfg = Config(opencode_bin=str(script), runs_dir=config.runs_dir, llm_token=TOKEN,
                  env_file=str(tmp_path / "none.env"))
@@ -123,12 +126,14 @@ def test_runner_writes_the_log_live_and_redacts_secrets(tmp_path, config):
     t = threading.Thread(target=lambda: result_box.append(
         OpencodeRunner(cfg).run("implementer", "go", tmp_path, log_path=log)))
     t.start()
-    deadline = time.monotonic() + 1.5
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline and not (log.exists() and log.read_text()):
         time.sleep(0.05)
     assert log.exists() and "REDACTED" in log.read_text()  # visible while still running
-    assert t.is_alive()
-    t.join()
+    assert t.is_alive()  # the call has not ended: the agent is waiting for the signal
+    go.write_text("go")
+    t.join(timeout=30)
+    assert not t.is_alive()
 
     text = log.read_text()
     assert TOKEN not in text

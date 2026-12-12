@@ -80,6 +80,7 @@ def parse_opencode_events(stdout: str) -> tuple[str, int, int, int]:
 
 
 REMOTE_KEY_ENV = "THERIXAI_API_KEY"
+OPENCODE_KEY_ENV = "OPENCODE_API_KEY"
 
 
 def write_runtime_opencode_config(config: Config) -> Path:
@@ -121,14 +122,17 @@ class OpencodeRunner:
         env = dict(os.environ, OPENCODE_CONFIG=str(self.opencode_config), CI="true")
         if self.config.e2e != "off":  # so the browser tester can run its own tests
             env.update(e2e.browser_setup(self.config.e2e_browser_path).env)
-        env.pop(REMOTE_KEY_ENV, None)  # agents on the local model never see the remote key
+        # Each key reaches only the calls that use its provider, never a shell's stray copy.
+        env.pop(REMOTE_KEY_ENV, None)
+        env.pop(OPENCODE_KEY_ENV, None)
         if model.startswith("therixai/") and self.config.llm_token:
             env[REMOTE_KEY_ENV] = self.config.llm_token
+        if model.startswith("opencode/") and self.config.opencode_api_key:
+            env[OPENCODE_KEY_ENV] = self.config.opencode_api_key
         return env
 
     def _secrets(self) -> list[str]:
-        values = [self.config.llm_token, self.config.floor_team_token()]
-        return [v for v in values if v and len(v) >= 8]
+        return self.config.known_secrets()
 
     def run(self, role: str, prompt: str, workdir: Path,
             session_id: str | None = None, log_path: Path | None = None) -> AgentResult:

@@ -136,6 +136,11 @@ How to work:
    open the page, click, type, and assert on what the user sees. Prefer role/label/text
    locators over CSS paths. Each test starts from a clean state.
 3. The config must start every server the app needs with `webServer` and wait for its port.
+   NEVER hardcode ports. The factory gives you free ones in E2E_WEB_PORT (the page) and
+   E2E_API_PORT (the API): read them from process.env in the config and in the tests. Port 5000
+   is used by macOS AirPlay and 3000 is often busy, so a hardcoded port fails. Give each
+   server its port, and the frontend the API's address, through the environment variables the
+   app itself reads (look in the code; the example shows the usual ones).
 4. Run the tests yourself: `npx playwright test --reporter=line` (from the folder that holds
    the config). If a test fails because of a mistake in the TEST (a wrong selector, wrong
    timing), fix the test. If it fails because the APP is wrong, leave the test as it is: it

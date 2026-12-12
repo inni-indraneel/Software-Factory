@@ -157,3 +157,80 @@ def test_opencode_free_agents_never_see_the_remote_key(remote_config):
     runner = OpencodeRunner(remote_config)
     env = runner.env_for(remote_config.free_model)
     assert REMOTE_KEY_ENV not in env
+
+
+# -- the OpenCode API key ----------------------------------------------------------------------
+
+FAKE_OC = "oc_" + "e5" * 24  # made-up OpenCode key
+
+
+def test_opencode_key_comes_from_the_env_file_and_the_environment(config, tmp_path, monkeypatch):
+    env = tmp_path / ".env.txt"
+    env.write_text(f"opencode_apikey={FAKE_OC}\n")
+    config.env_file = str(env)
+    assert apply_env(config).opencode_api_key == FAKE_OC
+    env.write_text(f"opencode_api_key={FAKE_OC}\n")  # the plainer spelling works too
+    config.opencode_api_key = None
+    assert apply_env(config).opencode_api_key == FAKE_OC
+    monkeypatch.setenv("OPENCODE_API_KEY", "from-the-environment")
+    assert apply_env(config).opencode_api_key == "from-the-environment"  # the environment wins
+
+
+def test_the_opencode_key_only_reaches_opencode_calls(config, monkeypatch):
+    monkeypatch.setenv("OPENCODE_API_KEY", "stray-copy-from-the-shell")
+    config.opencode_api_key, config.llm_token = FAKE_OC, FAKE_LLM
+    runner = OpencodeRunner(config)
+    assert runner.env_for("opencode/deepseek-v4.1-flash-free")["OPENCODE_API_KEY"] == FAKE_OC
+    for other in ("ollama/qwen3.5:9b", "therixai/qwen3-coder-next"):
+        assert "OPENCODE_API_KEY" not in runner.env_for(other)  # not even the shell's own copy
+    assert "THERIXAI_API_KEY" not in runner.env_for("opencode/deepseek-v4.1-flash-free")
+    config.opencode_api_key = None  # no key: the free model still works, with nothing set
+    assert "OPENCODE_API_KEY" not in runner.env_for("opencode/deepseek-v4.1-flash-free")
+
+
+def test_known_secrets_cover_every_key_the_factory_holds(config):
+    config.opencode_api_key, config.llm_token, config.floor_token = FAKE_OC, FAKE_LLM, FAKE_FT
+    assert set(config.known_secrets()) == {FAKE_OC, FAKE_LLM, FAKE_FT}
+    config.opencode_api_key = "short"  # too short to be a real key: never used for redaction
+    assert "short" not in config.known_secrets()
+
+
+def test_the_settings_api_says_whether_a_key_is_set_but_never_shows_it(config):
+    config.opencode_api_key = FAKE_OC
+    client = TestClient(create_app(config, runner=FakeRunner(), start_worker=False))
+    got = client.get("/api/settings").json()
+    assert got["opencode_key"] is True and FAKE_OC not in json.dumps(got)
+    config.opencode_api_key = None
+    client = TestClient(create_app(config, runner=FakeRunner(), start_worker=False))
+    assert client.get("/api/settings").json()["opencode_key"] is False
+
+
+def test_the_log_api_redacts_the_opencode_key(config, target_repo):
+    config.opencode_api_key = FAKE_OC
+    app = create_app(config, runner=FakeRunner(), start_worker=False)
+    client = TestClient(app)
+    run_id = client.post("/api/runs", json={"repo": str(target_repo), "request": "Add mul"}).json()["id"]
+    folder = app.state.store.run_dir(run_id) / "logs"
+    folder.mkdir()
+    (folder / "01-planner.jsonl").write_text(
+        json.dumps({"type": "text", "part": {"text": f"OPENCODE_API_KEY={FAKE_OC}"}}) + "\n")
+    body = client.get(f"/api/runs/{run_id}/logs/01-planner.jsonl").text
+    assert FAKE_OC not in body and "REDACTED" in body
+
+
+def test_an_agent_that_writes_a_known_key_into_the_code_fails_the_run(config, target_repo):
+    config.opencode_api_key = FAKE_OC  # a format no pattern knows: caught as a literal value
+
+    def implement_leaking_the_key(workdir, prompt, n):
+        implement_ok(workdir, prompt, n)
+        calc = workdir / "calc.py"
+        calc.write_text(calc.read_text() + f'\nAPI_KEY = "{FAKE_OC}"\n')
+        return "ok"
+
+    store = RunStore(config.runs_dir)
+    runner = FakeRunner(planner=plan_ok, tester=write_tests, implementer=implement_leaking_the_key,
+                        reviewer=review_pass)
+    run = Pipeline(store, config, runner).execute(store.create("Add mul", str(target_repo)))
+    assert run.status == "failed" and run.commit is None
+    gate = next(g for g in run.gates if g["name"] == "no-secrets")
+    assert not gate["passed"] and "Possible secrets added" in gate["detail"]

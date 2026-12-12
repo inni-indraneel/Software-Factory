@@ -898,7 +898,7 @@ function renderToggle() {
     b.disabled = mode === "therixai" && !settings.therixai_ready;
     b.title = mode === "therixai"
       ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
-      : mode === "opencode" ? `${settings.models.opencode}, free through opencode`
+      : mode === "opencode" ? `${settings.models.opencode}, through opencode${settings.opencode_key ? " (your API key is set)" : " (free, no key)"}`
       : `${settings.models.ollama} on this machine`;
   });
   box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;

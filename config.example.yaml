@@ -6,6 +6,9 @@ model: ollama/qwen3.5:9b
 # Free hosted model through opencode's own provider (no token needed).
 # See `opencode models` for others, e.g. opencode/big-pickle.
 # free_model: opencode/deepseek-v4.1-flash-free
+# OpenCode API key: put `opencode_apikey=...` in .env.txt (or set OPENCODE_API_KEY). It is
+# passed only to calls that use the opencode/ model and is redacted from logs. A key
+# does not lift the free model's usage limit: when it is reached opencode retries silently.
 
 # Starting choice on the board's Model toggle: ollama (model above),
 # opencode (free_model) or therixai (llm_model from the env file).

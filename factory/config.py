@@ -54,9 +54,16 @@ class Config:
     llm_base_url: str = "https://tokens.therixai.com/v1"
     llm_model: str = "qwen3-coder-next"
     llm_token: str | None = None
-    # Free hosted model through opencode's own provider (OpenCode Zen); no token needed.
+    # Hosted model through opencode's own provider (OpenCode Zen). The free model works without
+    # a key; with opencode_apikey in the env file (or OPENCODE_API_KEY) calls use your account.
     free_model: str = "opencode/deepseek-v4.1-flash-free"
+    opencode_api_key: str | None = None
     model_mode: str = "ollama"  # starting choice: "ollama", "opencode" (free_model) or "therixai"
+
+    def known_secrets(self) -> list[str]:
+        """Every secret value the factory holds for itself, to keep out of logs and code."""
+        values = [self.llm_token, self.opencode_api_key, self.floor_team_token()]
+        return [v for v in values if v and len(v) >= 8]
 
     def remote_model(self) -> str:
         return f"therixai/{self.llm_model}"
@@ -92,6 +99,8 @@ def apply_env(config: Config) -> Config:
     config.llm_base_url = (os.environ.get("THERIXAI_BASE_URL") or env.get("llm_base_url")
                            or config.llm_base_url)
     config.llm_model = os.environ.get("THERIXAI_MODEL") or env.get("llm_model") or config.llm_model
+    config.opencode_api_key = (os.environ.get("OPENCODE_API_KEY") or env.get("opencode_apikey")
+                               or env.get("opencode_api_key") or config.opencode_api_key)
     # Factory Floor: the organisers' file spells the keys "factoor_floor_*"; accept both.
     def floor(name: str) -> str | None:
         return env.get(f"factory_floor_{name}") or env.get(f"factoor_floor_{name}")

@@ -103,7 +103,8 @@ class Pipeline:
             G.nonempty_gate(changed),
             G.command_gate("tests", run.test_command, work, cfg.test_timeout_s),
             G.tests_added_gate(changed),
-            G.secrets_gate(diff_text, cfg.secret_patterns),
+            G.secrets_gate(diff_text, [*cfg.secret_patterns,
+                                       *(re.escape(v) for v in cfg.known_secrets())]),
             G.scope_gate(changed, (run.plan or {}).get("files", [])),
         ]
         if cfg.lint_command:

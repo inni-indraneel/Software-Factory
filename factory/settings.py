@@ -62,5 +62,6 @@ class RuntimeSettings:
             "models": {"ollama": self.config.model, "opencode": self.config.free_model,
                        "therixai": self.config.remote_model() if self.remote_ready() else None},
             "therixai_ready": self.remote_ready(),
+            "opencode_key": bool(self.config.opencode_api_key),  # whether, never the key
             "therixai_base_url": self.config.llm_base_url,
         }

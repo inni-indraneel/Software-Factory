@@ -14,6 +14,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass
@@ -58,6 +59,10 @@ def run(args, *, cwd, timeout: float, env: dict | None = None, shell: bool = Fal
         on_line=None) -> Result:
     """Wait for the command itself, not for its output pipes: a background process it
     started (a dev server, a watcher) can hold the pipes open long after it exits."""
+    # Tell the child where it really is. Popen(cwd=...) moves the process, but PWD is inherited
+    # from the factory's own shell, and tools like opencode read PWD to tell the model its
+    # working directory, so agents believed they were in the factory repo, not their workspace.
+    env = {**(os.environ if env is None else env), "PWD": str(Path(cwd).absolute())}
     proc = subprocess.Popen(
         args, cwd=cwd, env=env, shell=shell, text=True, start_new_session=True,
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

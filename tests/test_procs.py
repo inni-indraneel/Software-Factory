@@ -86,3 +86,31 @@ def test_missing_binary_is_reported(tmp_path, config):
 
 def test_python_used_for_the_tests_is_real():
     assert os.path.exists(sys.executable)
+
+
+def test_the_child_is_told_its_real_working_directory(tmp_path, monkeypatch):
+    """The factory's own PWD used to leak into agents, which then believed they were in the
+    factory's repo and wandered (and wrote) outside their workspace."""
+    monkeypatch.setenv("PWD", "/somewhere/else/entirely")
+    work = tmp_path / "workspace"
+    work.mkdir()
+    result = procs.run(["/usr/bin/env"], cwd=work, timeout=10)
+    assert f"PWD={work}" in result.stdout.splitlines()
+    assert "/somewhere/else/entirely" not in result.stdout
+
+    explicit = procs.run(["/usr/bin/env"], cwd=work, timeout=10, env={"PWD": "/stale", "A": "1"})
+    assert f"PWD={work}" in explicit.stdout.splitlines() and "A=1" in explicit.stdout.splitlines()
+
+
+def test_agents_run_with_the_workspace_as_pwd(tmp_path, config, monkeypatch):
+    monkeypatch.setenv("PWD", "/the/factory/repo")
+    script = tmp_path / "fake-opencode"
+    event = '{"type":"text","part":{"type":"text","text":"cwd is ${PWD}"}}'
+    script.write_text(f"#!/bin/sh\necho '{event}' | sed \"s#\\${{PWD}}#$PWD#\"\n")
+    script.chmod(0o755)
+    work = tmp_path / "ws"
+    work.mkdir()
+    cfg = Config(opencode_bin=str(script), runs_dir=config.runs_dir,
+                 env_file=str(tmp_path / "none.env"))
+    result = OpencodeRunner(cfg).run("planner", "where am I", work)
+    assert result.text == f"cwd is {work}", result.text
