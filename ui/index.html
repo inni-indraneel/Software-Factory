@@ -55,6 +55,11 @@
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .meter { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .toggle .lbl { font-size: 12px; color: var(--muted); padding: 6px 4px 6px 10px; }
+  .toggle button { border: none; background: none; padding: 6px 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .toggle button.on { background: var(--accent); color: #fff; }
+  .toggle button:disabled { opacity: .45; cursor: not-allowed; }
   .meter.ok { color: #1d7a45; border-color: #bfe5cf; background: #f1fbf5; }
   .meter.bad { color: var(--blocked); border-color: #f3c2c4; background: #fff5f5; }
   .banner { font-size: 12px; color: #8a5a00; background: #fff6e0; border: 1px solid #f3dca3; border-radius: 8px; padding: 4px 10px; }
@@ -176,6 +181,11 @@
     <div class="title">▤ <span id="view-title">All runs</span> <span style="color:var(--muted);font-weight:400" id="board-count"></span></div>
     <span class="banner" id="demo-banner" hidden>Demo data: start <code>factory serve</code> for live runs</span>
     <div class="spacer"></div>
+    <div class="toggle" id="model-toggle" title="Which model the agents use">
+      <span class="lbl">Model</span>
+      <button type="button" data-mode="ollama">Ollama</button>
+      <button type="button" data-mode="therixai">TherixAI</button>
+    </div>
     <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
     <span class="meter" id="meter"></span>
     <button class="btn primary" id="new-run-btn">+ New run</button>
@@ -248,6 +258,7 @@ let runs = [];
 let projects = [];
 let page = "runs";
 let health = null;
+let settings = null;
 const detailCache = {};  // run id -> run with events (finished runs are cached for good)
 const PAGE_TITLES = { inbox: "Inbox", agents: "Agents", gates: "Gates", auto: "Automation", help: "Help", settings: "Settings" };
 const STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"];
@@ -485,7 +496,9 @@ function pageSettings() {
   return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
     <table class="t">
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
-      <tr><td><code class="k">model</code></td><td>${esc(model)}</td><td>The model every agent uses, in opencode's provider/model form.</td></tr>
+      <tr><td>Model toggle</td><td>${settings ? `<b>${settings.model_mode === "therixai" ? "TherixAI" : "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
+      <tr><td><code class="k">model</code></td><td>${esc((settings && settings.models.ollama) || "-")}</td><td>The local Ollama model, in opencode's provider/model form.</td></tr>
+      <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
       <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
       <tr><td><code class="k">test_command</code></td><td>-</td><td>Test command for local runs; projects can set their own. Auto-detected if unset.</td></tr>
@@ -535,6 +548,34 @@ async function load() {
     if (r1.ok && r2.ok) { runs = await r1.json(); projects = await r2.json(); render(); }
   } catch (e) { /* server restarting; try again next tick */ }
 }
+async function loadSettings() {
+  if (!LIVE) return;
+  try { const res = await fetch("/api/settings"); if (res.ok) { settings = await res.json(); renderToggle(); } } catch (e) { /* retry later */ }
+}
+function renderToggle() {
+  const box = document.getElementById("model-toggle");
+  if (!LIVE || !settings) {
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; b.classList.toggle("on", b.dataset.mode === "ollama"); });
+    box.title = "Demo mode: start the server to switch models";
+    return;
+  }
+  box.querySelectorAll("button").forEach(b => {
+    const mode = b.dataset.mode;
+    b.classList.toggle("on", settings.model_mode === mode);
+    b.disabled = mode === "therixai" && !settings.therixai_ready;
+    b.title = mode === "therixai"
+      ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
+      : `${settings.models.ollama} on this machine`;
+  });
+  box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;
+}
+async function setModelMode(mode) {
+  if (!LIVE || !settings || settings.model_mode === mode) return;
+  const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model_mode: mode }) });
+  if (!res.ok) { alert(await errorText(res, "Could not switch the model.")); return; }
+  settings = await res.json(); renderToggle(); loadFloor();
+  if (page === "settings" || page === "agents") renderPage();
+}
 async function loadFloor() {
   if (!LIVE) return;
   const el = document.getElementById("floor");
@@ -565,6 +606,8 @@ async function startProjectRun(id, request) {
 }
 
 document.addEventListener("click", async e => {
+  const modeBtn = e.target.closest("#model-toggle button[data-mode]");
+  if (modeBtn) { setModelMode(modeBtn.dataset.mode); return; }
   const rail = e.target.closest(".rail-item[data-page]");
   if (rail) { showPage(rail.dataset.page); return; }
   if (e.target.closest("a[data-open]")) e.preventDefault();
@@ -647,8 +690,10 @@ document.getElementById("project-form").onsubmit = async e => {
   } finally { save.disabled = false; save.textContent = "Check access and save"; }
 };
 
+renderToggle();
 if (LIVE) {
   load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000);
+  loadSettings(); setInterval(loadSettings, 15000);
   setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
 }
 else {

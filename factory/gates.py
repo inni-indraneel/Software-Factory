@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
+
+from . import procs
 
 
 @dataclass
@@ -26,17 +27,13 @@ def _tail(text: str, limit: int = 3000) -> str:
 def command_gate(name: str, command: str | None, workdir: Path, timeout: int) -> GateResult:
     if not command:
         return GateResult(name, False, True, "No command configured or detected.")
-    try:
-        proc = subprocess.run(
-            command, shell=True, cwd=workdir, capture_output=True, text=True, timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return GateResult(name, False, True, f"`{command}` timed out after {timeout}s.")
-    output = _tail((proc.stdout or "") + (proc.stderr or ""))
-    if proc.returncode == 0:
+    result = procs.run(command, shell=True, cwd=workdir, timeout=timeout)
+    output = _tail(result.stdout + result.stderr)
+    if result.timed_out:
+        return GateResult(name, False, True, f"`{command}` timed out after {timeout}s.\n{output}")
+    if result.returncode == 0:
         return GateResult(name, True, True, f"`{command}` passed.\n{output}")
-    return GateResult(name, False, True, f"`{command}` exited {proc.returncode}.\n{output}")
+    return GateResult(name, False, True, f"`{command}` exited {result.returncode}.\n{output}")
 
 
 def is_test_path(path: str) -> bool:

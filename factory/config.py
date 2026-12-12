@@ -16,6 +16,8 @@ DEFAULT_SECRET_PATTERNS = [
     r"ghp_[A-Za-z0-9]{36}",
     r"sk-[A-Za-z0-9]{32,}",
     r"xox[baprs]-[A-Za-z0-9-]{10,}",
+    r"\bllm_[0-9a-f]{32,}",  # event LLM token
+    r"\bft_[0-9a-f]{32,}",  # Factory Floor team token
     r"(?i)(password|passwd|secret|api_key|apikey|token)\s*[:=]\s*['\"][^'\"\s]{8,}['\"]",
 ]
 
@@ -39,6 +41,16 @@ class Config:
     floor_token: str | None = None
     floor_heartbeat_s: float = 60.0
     floor_timeout_s: float = 5.0
+    # Remote OpenAI-compatible model (TherixAI on event day), switchable on the board.
+    # Read from env_file (llm_token, llm_base_URL, llm_model) or the THERIXAI_* variables.
+    env_file: str = ".env.txt"
+    llm_base_url: str = "https://tokens.therixai.com/v1"
+    llm_model: str = "qwen3-coder-next"
+    llm_token: str | None = None
+    model_mode: str = "ollama"  # starting choice: "ollama" (model above) or "therixai"
+
+    def remote_model(self) -> str:
+        return f"therixai/{self.llm_model}"
 
     def floor_team_token(self) -> str | None:
         return os.environ.get("FACTORY_FLOOR_TOKEN") or self.floor_token
@@ -48,13 +60,39 @@ class Config:
         return path.read_text() if path.exists() else ""
 
 
+def read_env_file(path: str | Path) -> dict[str, str]:
+    """KEY=value lines (comments and blank lines skipped); keys are lower-cased."""
+    p = Path(path)
+    if not p.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for line in p.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip().lower()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def apply_env(config: Config) -> Config:
+    """Fill the remote model settings from the environment, then the env file."""
+    env = read_env_file(config.env_file)
+    config.llm_token = (os.environ.get("THERIXAI_API_KEY") or env.get("llm_token")
+                        or config.llm_token)
+    config.llm_base_url = (os.environ.get("THERIXAI_BASE_URL") or env.get("llm_base_url")
+                           or config.llm_base_url)
+    config.llm_model = os.environ.get("THERIXAI_MODEL") or env.get("llm_model") or config.llm_model
+    return config
+
+
 def load_config(path: str | Path | None = None) -> Config:
     """Load config.yaml (or the given path). Missing file means defaults."""
     p = Path(path) if path else Path("config.yaml")
     if not p.exists():
         if path:
             raise FileNotFoundError(f"Config file not found: {p}")
-        return Config()
+        return apply_env(Config())
     data = yaml.safe_load(p.read_text()) or {}
     if not isinstance(data, dict):
         raise TypeError(f"{p} must contain a mapping of settings")
@@ -62,4 +100,4 @@ def load_config(path: str | Path | None = None) -> Config:
     unknown = sorted(set(data) - known)
     if unknown:
         raise ValueError(f"Unknown config keys in {p}: {', '.join(unknown)}")
-    return Config(**data)
+    return apply_env(Config(**data))

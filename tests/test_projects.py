@@ -193,3 +193,27 @@ def test_delete_project(config, remote):
     assert client.delete(f"/api/projects/{pid}").status_code == 204
     assert client.delete(f"/api/projects/{pid}").status_code == 404
     assert ProjectStore(config.runs_dir).list() == []
+
+
+def test_project_ignores_the_global_test_command(config, remote, monkeypatch):
+    """RUN-003's bug: a JS project ran the factory-wide pytest command and never passed."""
+    config.test_command = "echo wrong-stack-command && exit 5"
+
+    def impl_with_project_files(workdir, prompt, n):
+        (workdir / "pyproject.toml").write_text("[project]\nname = 'calc'\n")
+        return impl_mul(workdir, prompt, n)
+
+    detected = f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider"
+    real_detect = repo.detect_test_command
+    monkeypatch.setattr(repo, "detect_test_command",
+                        lambda w: detected if real_detect(w) else None)
+    app, client, _ = _client(config, implementer=impl_with_project_files)
+    res = client.post("/api/projects", json={"name": "No command", "git_url": f"file://{remote}"})
+    pid = res.json()["id"]
+    run_id = client.post(f"/api/projects/{pid}/runs", json={}).json()["id"]
+    app.state.worker.drain()
+    run = client.get(f"/api/runs/{run_id}").json()
+
+    assert run["status"] == "done", run["error"]
+    assert run["test_command"] == detected  # found after the agents created pyproject.toml
+    assert any(e["type"] == "test_command" and e["detected"] == "late" for e in run["events"])

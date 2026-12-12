@@ -112,9 +112,15 @@ class RunStore:
     def usage_totals(self) -> dict:
         """Running totals over every run in this store (what Factory Floor wants)."""
         totals = {"agent_calls": 0, "tokens_in": 0, "tokens_out": 0, "agent_seconds": 0.0}
+        by_model: dict[str, dict] = {}
         for run in self.list():
             for key in totals:
                 totals[key] += run.usage.get(key, 0)
+            for model, per in (run.usage.get("by_model") or {}).items():
+                agg = by_model.setdefault(model, {"calls": 0, "tokens_in": 0, "tokens_out": 0})
+                for key in agg:
+                    agg[key] += per.get(key, 0)
+        totals["by_model"] = by_model
         return totals
 
     def events(self, run_id: str, limit: int = 500) -> list[dict]:

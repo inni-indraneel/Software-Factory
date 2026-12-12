@@ -11,6 +11,7 @@ from .config import load_config
 from .floor import FloorReporter, check_event, create_reporter
 from .pipeline import Pipeline
 from .repo import is_git_repo
+from .settings import RuntimeSettings
 from .store import RunStore
 
 
@@ -60,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     reporter = create_reporter(config, store.usage_totals)
     reporter.done_in_background = False
     reporter.start()
-    r = Pipeline(store, config, OpencodeRunner(config), reporter=reporter).execute(r)
+    runner = OpencodeRunner(config, model_fn=RuntimeSettings(config).current_model)
+    r = Pipeline(store, config, runner, reporter=reporter).execute(r)
     reporter.stop()
     print(f"{r.id} {r.status}" + (f": {r.error}" if r.error else ""))
     print(f"Report: {store.run_dir(r.id) / 'report.md'}")

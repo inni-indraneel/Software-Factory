@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -70,7 +71,8 @@ def detect_test_command(workdir: Path) -> str | None:
         return "cargo test"
     python_markers = ("pyproject.toml", "pytest.ini", "setup.cfg", "setup.py", "tox.ini")
     if any((workdir / m).exists() for m in python_markers) or (workdir / "tests").is_dir():
-        return "python -m pytest -q"
+        python = "python" if shutil.which("python") else "python3"  # macOS has no `python`
+        return f"{python} -m pytest -q"
     makefile = workdir / "Makefile"
     if makefile.exists() and "\ntest:" in "\n" + makefile.read_text(errors="replace"):
         return "make test"
@@ -82,6 +84,7 @@ def detect_test_command(workdir: Path) -> str | None:
 JUNK_PATTERNS = [
     "**/__pycache__/**", "**/*.pyc", "**/*.pyo", "**/.pytest_cache/**", "**/.mypy_cache/**",
     "**/.ruff_cache/**", "**/.coverage", "**/.venv/**", "**/node_modules/**", "**/.DS_Store",
+    "**/coverage/**", "**/htmlcov/**", "**/.nyc_output/**", "**/*.lcov",  # test coverage output
 ]
 
 

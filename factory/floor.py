@@ -154,12 +154,19 @@ class FloorReporter(NullReporter):
             u = self.usage_fn()
         except Exception:  # noqa: BLE001
             return {}
-        return {
-            "llm_calls": u.get("agent_calls", 0),
-            # Local model: tokens only, no cost_usd (the guide says to leave it out).
-            "by_model": [{"model": self.model, "input_tokens": u.get("tokens_in", 0),
-                          "output_tokens": u.get("tokens_out", 0)}],
-        }
+        # Tokens per model, no cost_usd: the guide says to leave it out for a local model,
+        # and the organisers price their own model from its tokens.
+        entries: list[dict] = []
+        rest_in, rest_out = u.get("tokens_in", 0), u.get("tokens_out", 0)
+        for model, per in (u.get("by_model") or {}).items():
+            entries.append({"model": model.split("/")[-1], "input_tokens": per.get("tokens_in", 0),
+                            "output_tokens": per.get("tokens_out", 0)})
+            rest_in -= per.get("tokens_in", 0)
+            rest_out -= per.get("tokens_out", 0)
+        if rest_in > 0 or rest_out > 0 or not entries:  # older runs without a per-model split
+            entries.insert(0, {"model": self.model, "input_tokens": max(rest_in, 0),
+                               "output_tokens": max(rest_out, 0)})
+        return {"llm_calls": u.get("agent_calls", 0), "by_model": entries}
 
     def snapshot(self, kind: str = "heartbeat") -> dict:
         with self._lock:

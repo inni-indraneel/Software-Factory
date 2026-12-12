@@ -1,0 +1,127 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from factory import gates
+from factory.agents import REMOTE_KEY_ENV, AgentResult, OpencodeRunner
+from factory.config import DEFAULT_SECRET_PATTERNS, Config, apply_env, read_env_file
+from factory.floor import FloorReporter
+from factory.pipeline import Pipeline
+from factory.server import create_app
+from factory.settings import RuntimeSettings
+from factory.store import RunStore
+
+from .conftest import FakeRunner, implement_ok, plan_ok, review_pass, write_tests
+
+FAKE_LLM = "llm_" + "a1" * 20  # made-up tokens in the event's formats
+FAKE_FT = "ft_" + "b2" * 24
+
+
+@pytest.fixture
+def env_file(tmp_path, monkeypatch):
+    for var in ("THERIXAI_API_KEY", "THERIXAI_BASE_URL", "THERIXAI_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    path = tmp_path / ".env.txt"
+    path.write_text(f"llm_token={FAKE_LLM}\nllm_base_URL=https://llm.example.test/v1\n"
+                    "llm_model=coder-x\n\n# comment\nfactoor_floor_token=" + FAKE_FT + "\n")
+    return path
+
+
+@pytest.fixture
+def remote_config(config, env_file):
+    config.env_file = str(env_file)
+    return apply_env(config)
+
+
+def test_env_file_fills_remote_settings(remote_config, monkeypatch):
+    assert remote_config.llm_token == FAKE_LLM
+    assert remote_config.llm_base_url == "https://llm.example.test/v1"
+    assert remote_config.remote_model() == "therixai/coder-x"
+    assert read_env_file("missing.env") == {}
+    monkeypatch.setenv("THERIXAI_API_KEY", "llm_" + "c3" * 20)
+    assert apply_env(remote_config).llm_token == "llm_" + "c3" * 20  # environment wins
+
+
+def test_toggle_is_saved_and_validated(remote_config, config):
+    s = RuntimeSettings(remote_config)
+    assert s.mode == "ollama" and s.current_model() == remote_config.model
+    s.set_mode("therixai")
+    assert s.current_model() == "therixai/coder-x"
+    assert RuntimeSettings(remote_config).mode == "therixai"  # survives a restart
+    with pytest.raises(ValueError, match="one of"):
+        s.set_mode("gpt")
+
+    no_token = Config(runs_dir=config.runs_dir, env_file="nope.env")
+    assert RuntimeSettings(no_token).mode == "ollama"  # saved choice can't be used
+    with pytest.raises(ValueError, match="No TherixAI token"):
+        RuntimeSettings(no_token).set_mode("therixai")
+
+
+def test_remote_key_only_reaches_remote_calls(remote_config, monkeypatch):
+    monkeypatch.setenv(REMOTE_KEY_ENV, "inherited-from-shell")
+    runner = OpencodeRunner(remote_config)
+    assert REMOTE_KEY_ENV not in runner.env_for(remote_config.model)
+    assert runner.env_for("therixai/coder-x")[REMOTE_KEY_ENV] == FAKE_LLM
+    assert runner.command("hi", model="therixai/coder-x")[6] == "therixai/coder-x"
+
+    written = runner.opencode_config.read_text()
+    assert FAKE_LLM not in written  # the key is referenced, not stored
+    provider = json.loads(written)["provider"]["therixai"]
+    assert provider["options"] == {"baseURL": "https://llm.example.test/v1",
+                                   "apiKey": "{env:THERIXAI_API_KEY}"}
+    assert provider["models"]["coder-x"]["tools"] is True
+    assert "ollama" in json.loads(written)["provider"]
+
+
+def test_settings_api(remote_config):
+    client = TestClient(create_app(remote_config, runner=FakeRunner(), start_worker=False))
+    got = client.get("/api/settings").json()
+    assert got["model_mode"] == "ollama" and got["therixai_ready"] is True
+    assert FAKE_LLM not in json.dumps(got)
+    put = client.put("/api/settings", json={"model_mode": "therixai"})
+    assert put.status_code == 200 and put.json()["current_model"] == "therixai/coder-x"
+    assert client.get("/api/health").json()["model"] == "therixai/coder-x"
+    assert client.put("/api/settings", json={"model_mode": "x"}).status_code == 400
+
+
+def test_settings_api_without_token(config, monkeypatch):
+    monkeypatch.delenv("THERIXAI_API_KEY", raising=False)
+    config.env_file = "nope.env"
+    client = TestClient(create_app(config, runner=FakeRunner(), start_worker=False))
+    assert client.get("/api/settings").json()["therixai_ready"] is False
+    res = client.put("/api/settings", json={"model_mode": "therixai"})
+    assert res.status_code == 400 and "No TherixAI token" in res.text
+
+
+class SwitchingRunner(FakeRunner):
+    """Planner and tester on the local model, the rest on the remote one."""
+
+    def run(self, role, prompt, workdir, session_id=None) -> AgentResult:
+        result = super().run(role, prompt, workdir, session_id)
+        result.model = "ollama/m-local" if role in ("planner", "tester") else "therixai/m-remote"
+        return result
+
+
+def test_usage_is_split_per_model_and_reported(config, target_repo, tmp_path):
+    store = RunStore(config.runs_dir)
+    runner = SwitchingRunner(planner=plan_ok, tester=write_tests, implementer=implement_ok,
+                             reviewer=review_pass)
+    run = Pipeline(store, config, runner).execute(store.create("Add mul", str(target_repo)))
+    assert run.status == "done"
+    assert run.usage["by_model"] == {
+        "ollama/m-local": {"calls": 2, "tokens_in": 2000, "tokens_out": 100},
+        "therixai/m-remote": {"calls": 2, "tokens_in": 2000, "tokens_out": 100},
+    }
+    reporter = FloorReporter("http://127.0.0.1:9/x", "t", store.usage_totals, "m-local",
+                             log_dir=tmp_path)
+    assert reporter._usage() == {"llm_calls": 4, "by_model": [
+        {"model": "m-local", "input_tokens": 2000, "output_tokens": 100},
+        {"model": "m-remote", "input_tokens": 2000, "output_tokens": 100},
+    ]}
+
+
+def test_secrets_gate_catches_event_tokens():
+    for token in (FAKE_LLM, FAKE_FT):
+        result = gates.secrets_gate(f'+API_KEY = "{token}"\n', DEFAULT_SECRET_PATTERNS)
+        assert not result.passed

@@ -14,6 +14,7 @@ from .config import Config
 from .floor import create_reporter
 from .pipeline import Pipeline
 from .projects import ProjectStore, validate_git_url
+from .settings import RuntimeSettings
 from .store import RunStore
 from .worker import Worker
 
@@ -35,6 +36,10 @@ class NewProject(BaseModel):
     test_command: str | None = None
 
 
+class SettingsUpdate(BaseModel):
+    model_mode: str = Field(description='"ollama" or "therixai"')
+
+
 class ProjectRun(BaseModel):
     request: str = Field("", description="Leave empty to build the repo's problem statement")
 
@@ -43,8 +48,10 @@ def create_app(config: Config, runner: AgentRunner | None = None,
                start_worker: bool = True) -> FastAPI:
     store = RunStore(config.runs_dir)
     projects = ProjectStore(config.runs_dir)
+    settings = RuntimeSettings(config)
     reporter = create_reporter(config, store.usage_totals)
-    pipeline = Pipeline(store, config, runner or OpencodeRunner(config), projects, reporter)
+    runner = runner or OpencodeRunner(config, model_fn=settings.current_model)
+    pipeline = Pipeline(store, config, runner, projects, reporter)
     worker = Worker(store, pipeline)
     worker.recover()
     if start_worker:
@@ -53,7 +60,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
 
     app = FastAPI(title="Software Factory")
     app.state.store, app.state.worker, app.state.config = store, worker, config
-    app.state.projects, app.state.reporter = projects, reporter
+    app.state.projects, app.state.reporter, app.state.settings = projects, reporter, settings
 
     @app.get("/")
     def index() -> FileResponse:
@@ -61,7 +68,20 @@ def create_app(config: Config, runner: AgentRunner | None = None,
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"ok": True, "model": config.model, "floor": reporter.status()}
+        return {"ok": True, "model": settings.current_model(), "model_mode": settings.mode,
+                "floor": reporter.status()}
+
+    @app.get("/api/settings")
+    def get_settings() -> dict:
+        return settings.public()
+
+    @app.put("/api/settings")
+    def put_settings(body: SettingsUpdate) -> dict:
+        try:
+            settings.set_mode(body.model_mode)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return settings.public()
 
     @app.get("/api/runs")
     def list_runs() -> list[dict]:

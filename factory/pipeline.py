@@ -54,11 +54,17 @@ class Pipeline:
         usage["tokens_in"] += result.tokens_in
         usage["tokens_out"] += result.tokens_out
         usage["agent_seconds"] = round(usage["agent_seconds"] + result.duration_s, 2)
+        if result.model:
+            per = usage.setdefault("by_model", {}).setdefault(
+                result.model, {"calls": 0, "tokens_in": 0, "tokens_out": 0})
+            per["calls"] += 1
+            per["tokens_in"] += result.tokens_in
+            per["tokens_out"] += result.tokens_out
         self.store.save(run)
         rec.event(
             "agent_end", role=role, attempt=run.attempt, ok=result.ok,
             exit_code=result.exit_code, duration_s=round(result.duration_s, 2),
-            tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+            tokens_in=result.tokens_in, tokens_out=result.tokens_out, model=result.model,
             tool_calls=result.tool_calls, error=result.error, output=result.text[-2000:],
             session_id=result.session_id,
         )
@@ -74,10 +80,17 @@ class Pipeline:
         rec.event("followup", role=role, reason="no parseable JSON in reply")
         return self._agent(run, rec, role, prompt, workdir, session_id=first.session_id)
 
+    def _detect_late(self, run: Run, rec: Recorder, work: Path) -> None:
+        """A brand-new project only gets its test setup (package.json, pyproject.toml...)
+        once the agents create it."""
+        if not run.test_command:
+            run.test_command = repo.detect_test_command(work)
+            if run.test_command:
+                self.store.save(run)
+                rec.event("test_command", command=run.test_command, detected="late")
+
     def _gates(self, run: Run, work: Path) -> list[G.GateResult]:
         cfg = self.config
-        if not run.test_command:  # a new project may only now have a test setup
-            run.test_command = repo.detect_test_command(work)
         changed = repo.changed_files(work)
         diff_text = repo.diff(work, max_chars=200_000)
         results = [
@@ -109,8 +122,10 @@ class Pipeline:
                 rec.event("cloned", url=project.git_url, branch=run.branch)
                 if not run.request:
                     self._load_problem_statement(run, rec, work, project.problem_path)
-                run.test_command = (project.test_command or repo.detect_test_command(work)
-                                    or cfg.test_command)
+                # A project brings its own stack: never fall back to the factory-wide
+                # test_command (that is for local runs). If nothing is detectable yet, the
+                # command is detected again once the agents have created the project files.
+                run.test_command = project.test_command or repo.detect_test_command(work)
             else:
                 work = repo.create_worktree(Path(run.repo), workspace, run.branch)
                 run.test_command = cfg.test_command or repo.detect_test_command(work)
@@ -136,6 +151,7 @@ class Pipeline:
             self._stage(run, rec, "write_tests")
             self._agent(run, rec, "tester",
                         prompts.tester(run.request, run.plan, run.test_command), work)
+            self._detect_late(run, rec, work)
 
             feedback = ""
             for attempt in range(1, cfg.max_attempts + 1):
@@ -146,6 +162,7 @@ class Pipeline:
                                                 feedback, attempt), work)
 
                 self._stage(run, rec, "gates")
+                self._detect_late(run, Recorder(self.store, run.id), work)
                 results = self._gates(run, work)
                 self._report("tests", next((g.detail for g in results if g.name == "tests"), ""))
                 run.gates = [g.to_dict() for g in results]
