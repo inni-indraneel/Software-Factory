@@ -21,7 +21,8 @@ from . import __version__
 from .store import Run, now_iso
 
 # Our stage names, in order (the guide allows 1-20 names of up to 30 characters).
-STAGES = ["understand", "plan", "write_tests", "implement", "gates", "review", "commit", "push"]
+STAGES = ["understand", "plan", "write_tests", "implement", "gates", "e2e", "review", "commit",
+          "push"]
 
 NOW = {
     "understand": "Reading the codebase and setting up the workspace",
@@ -29,6 +30,7 @@ NOW = {
     "write_tests": "Test writer agent is writing tests",
     "implement": "Implementer agent is writing the code",
     "gates": "Running the tests and quality gates",
+    "e2e": "Browser tester is testing the running app in a headless browser",
     "review": "Reviewer agent is checking the diff against the standards",
     "commit": "Committing the result",
     "push": "Pushing the branch to the repo",

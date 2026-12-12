@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from . import e2e, prompts, repo
 from . import gates as G
-from . import prompts, repo
 from .agents import AgentResult, AgentRunner
 from .config import Config
 from .floor import NOW as _NOW
@@ -187,6 +187,18 @@ class Pipeline:
                               failed=[g.name for g in failed])
                     continue
 
+                e2e_gate = self._e2e(run, rec, work, task)
+                if e2e_gate:
+                    results.append(e2e_gate)
+                    run.gates = [g.to_dict() for g in results]
+                    self.store.save(run)
+                    rec.event("e2e_gate", attempt=attempt, gate=e2e_gate.to_dict())
+                    if e2e_gate.blocking and not e2e_gate.passed:
+                        feedback = f"[e2e] {e2e_gate.detail}"
+                        rec.event("attempt_failed", attempt=attempt, reason="e2e",
+                                  failed=["e2e"])
+                        continue
+
                 self._stage(run, rec, "review")
                 res = self._agent(run, rec, "reviewer",
                                   prompts.reviewer(task, run.plan, repo.diff(work),
@@ -239,6 +251,42 @@ class Pipeline:
             self._report("run_finished", run)
         return run
 
+
+    def _e2e(self, run: Run, rec: Recorder, work: Path, task: str) -> G.GateResult | None:
+        """Browser tests: a Playwright run of the real app in a headless browser. Returns None
+        when the stage does not apply. A run that cannot do browser tests here (no browser,
+        no setup produced) gets a non-blocking warning instead of a failure."""
+        cfg = self.config
+        if cfg.e2e == "off":
+            return None
+        setup_dir = e2e.find_playwright_setup(work)
+        if cfg.e2e != "on" and not setup_dir and not e2e.looks_like_web_app(work):
+            rec.event("e2e_skipped", reason="the project has no browser UI")
+            return None
+        self._stage(run, rec, "e2e")
+        browser = e2e.browser_setup(cfg.e2e_browser_path)
+        if not browser.ok and not cfg.e2e_command:
+            rec.event("e2e_skipped", reason="no browser available")
+            return G.GateResult("e2e", False, False, browser.hint)
+        if not setup_dir:  # nothing to run yet: the browser tester writes the tests
+            self._agent(run, rec, "browser_tester",
+                        prompts.browser_tester(task, run.plan, browser.path, False,
+                                               e2e.CONFIG_EXAMPLE), work)
+            setup_dir = e2e.find_playwright_setup(work)
+            if not setup_dir:
+                rec.event("e2e_skipped", reason="the browser tester made no Playwright setup")
+                return G.GateResult(
+                    "e2e", False, False,
+                    "The browser tester did not create a Playwright setup "
+                    "(playwright.config.js), so browser tests were skipped.")
+        command = cfg.e2e_command or e2e.run_command(work, setup_dir)
+        gate = G.command_gate("e2e", command, work, cfg.e2e_timeout_s, extra_env=browser.env)
+        rec.event("e2e", passed=gate.passed, command=command, detail=gate.detail[-1500:])
+        if not gate.passed:
+            gate.detail = ("Browser tests (Playwright) failed against the running app. If the "
+                           "app is wrong, fix the app; if a test itself is wrong, fix the test."
+                           "\n" + gate.detail)
+        return gate
 
     def _resolve_base(self, run: Run, rec: Recorder) -> str | None:
         """Where a project run starts: None means the repo's default branch."""

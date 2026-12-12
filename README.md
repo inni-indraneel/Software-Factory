@@ -13,6 +13,7 @@ request
   -> write_tests  Test writer agent: tests for each acceptance criterion
   -> implement    Implementer agent (gets feedback from the previous attempt)
   -> gates        deterministic checks (below); any blocking failure -> next attempt
+  -> e2e          Browser tester + Playwright, headless, for projects with a UI (below)
   -> review       Reviewer agent checks the diff against the standards; "fail" -> next attempt
   -> commit       commit on the run's branch; the user's checkout is never touched
 ```
@@ -31,6 +32,18 @@ The run fails after `max_attempts` rounds of implement, gates and review (defaul
 | scope | no (warning) | Non-test changes stay in the files the plan named |
 
 After a passing review, the tests run once more before the commit.
+
+### Browser tests (Playwright)
+
+For projects that have a UI (a React/Vue/Svelte/Angular/Next/Vite dependency, or an `index.html`, at the root or one folder down), a **Browser tester** agent runs after the unit gates pass:
+
+1. If the project has no `playwright.config.*`, the agent writes one plus `e2e/` tests that drive the real app through its UI, one per acceptance criterion. The config starts every server the app needs (`webServer`). The agent runs the tests itself and fixes its own test mistakes.
+2. The factory then runs `npx playwright test --reporter=line` headless (installing `@playwright/test` into the project first if it is missing) and the `e2e` gate decides: a failure goes back to the implementer for the next attempt, with the output.
+3. The tests are written once and reused on later attempts. They are committed with the feature; Playwright's `test-results/` and `playwright-report/` never are.
+
+The factory never downloads a browser. It uses an installed Chrome, Chromium or Edge (passed to the tests as `PLAYWRIGHT_CHROME_EXECUTABLE`), `e2e_browser_path` from `config.yaml`, or a Playwright browser you installed earlier. With none of these the stage is skipped with a warning, and unit tests and review still decide the run. Download one yourself if you want: `npx playwright install chromium` (about 150 MB).
+
+Settings: `e2e: auto` (default, UI projects only) | `on` | `off`, `e2e_timeout_s` (600), `e2e_command` (replaces the Playwright command), `e2e_browser_path`. The stage is reported to Factory Floor as `e2e`.
 
 ## Run it
 
