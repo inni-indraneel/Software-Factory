@@ -161,6 +161,23 @@
   .ag-detail table.t td, .ag-detail table.t th { font-size: 12px; padding: 5px 8px; }
   .ag-detail .snippet { max-height: 150px; overflow: auto; margin-top: 8px; }
   .ag-foot { color: var(--muted); font-size: 12px; margin-top: 12px; }
+  table.t tr.sel td { background: #f1f2fd; }
+  table.t tr[data-call-log] { cursor: pointer; }
+  table.t tr[data-call-log]:hover td { background: #f7f7fb; }
+  .loghead { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; }
+  .loghead h4 { margin: 0; }
+  .livedot { width: 8px; height: 8px; border-radius: 50%; background: #3fae6a; display: inline-block; animation: pulse 1.4s ease-in-out infinite; }
+  .logbox { background: #14141a; color: #d9d9e3; border-radius: 10px; padding: 8px 10px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; max-height: 300px; overflow: auto; }
+  .logbox .lg { display: flex; gap: 8px; padding: 2px 0; }
+  .logbox .at { color: #7c7c8c; flex: 0 0 60px; }
+  .logbox .ic { flex: 0 0 16px; text-align: center; }
+  .logbox .body { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+  .logbox .tool { color: #8fb4ff; } .logbox .ok { color: #6fd39a; } .logbox .bad { color: #ff8c8c; }
+  .logbox .dim { color: #8a8a99; } .logbox .say { color: #f1f1f7; }
+  .logbox details > summary { cursor: pointer; list-style: none; }
+  .logbox details > summary::-webkit-details-marker { display: none; }
+  .logbox details pre { margin: 4px 0 6px; padding: 6px 8px; background: #1d1d26; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; color: #c3c3d0; }
+  .logbox .none { color: #8a8a99; padding: 6px 2px; }
 
   /* Drawer + modal */
   .drawer { position: fixed; top: 0; right: 0; width: 520px; max-width: 95vw; height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; z-index: 10; }
@@ -597,12 +614,15 @@ function pageSettings() {
 let agentsRun = null;   // run id shown in the popup
 let agentsSel = null;   // selected step key; null follows whichever agent is working
 let agentsData = null;  // the run with its events
+let agentsLogTarget = null;  // { log, running } for the call shown right now
+let agentsCall = null;  // log name of the call whose log is shown; null follows the running/latest call
+let agentsLog = { run: null, name: null, entries: [], after: 0, missing: false, busy: false };
 
 function agentCalls(events) {
   // One entry per agent call, pairing agent_start with agent_end per role, in order.
   const calls = [], open = {};
   (events || []).forEach(e => {
-    if (e.type === "agent_start") { const c = { role: e.role, attempt: e.attempt, followup: e.followup, model: e.model, start: e.ts, running: true }; calls.push(c); (open[e.role] = open[e.role] || []).push(c); }
+    if (e.type === "agent_start") { const c = { role: e.role, attempt: e.attempt, followup: e.followup, model: e.model, start: e.ts, running: true, log: e.log }; calls.push(c); (open[e.role] = open[e.role] || []).push(c); }
     else if (e.type === "agent_end") {
       const c = (open[e.role] || []).shift() || { role: e.role, start: e.ts };
       if (!calls.includes(c)) calls.push(c);
@@ -615,11 +635,12 @@ const ROLE_KEY = { planner: "plan", tester: "write_tests", implementer: "impleme
 function secs(n) { n = Math.round(n || 0); return n >= 60 ? `${Math.floor(n / 60)}m ${n % 60}s` : `${n}s`; }
 
 async function openAgents(runId) {
-  agentsRun = runId; agentsSel = null;
+  agentsRun = runId; agentsSel = null; agentsCall = null;
+  agentsLog = { run: null, name: null, entries: [], after: 0, missing: false, busy: false };
   document.getElementById("agents-modal").classList.add("open");
   await refreshAgents();
 }
-function closeAgents() { agentsRun = null; document.getElementById("agents-modal").classList.remove("open"); }
+function closeAgents() { agentsRun = null; agentsCall = null; document.getElementById("agents-modal").classList.remove("open"); }
 async function refreshAgents() {
   if (!agentsRun) return;
   let r = runs.find(x => x.id === agentsRun);
@@ -662,6 +683,8 @@ function renderAgents() {
   const cs = byKey[l.key] || [];
   const u = cs.reduce((a, c) => ({ tin: a.tin + (c.tin || 0), tout: a.tout + (c.tout || 0), tools: a.tools + (c.tools || 0), secs: a.secs + (c.duration || 0) }), { tin: 0, tout: 0, tools: 0, secs: 0 });
   const live = cs.find(c => c.running);
+  const shownCall = cs.find(c => c.log && c.log === agentsCall) || live || cs[cs.length - 1];
+  agentsLogTarget = shownCall ? { log: shownCall.log || null, running: !!shownCall.running } : null;
   const model = (live || cs[cs.length - 1] || {}).model;
   const i = LINE.indexOf(l), st = lineState(r, i);
   const earlier = l.key === "gates" && st === "todo" && (r.gates || []).length;  // retry in progress
@@ -676,10 +699,11 @@ function renderAgents() {
       <div><span>Tool calls</span><b>${u.tools}</b></div>
       <div><span>Attempt</span><b>${r.attempt || "-"}</b></div>
     </div>`;
-    if (cs.length) body += `<table class="t"><tr><th>#</th><th>Attempt</th><th>Started</th><th>Time</th><th>Tokens in / out</th><th>Tools</th><th>Result</th></tr>${cs.map((c, n) => `<tr><td>${n + 1}${c.followup ? " ↻" : ""}</td><td>${c.attempt ?? "-"}</td><td>${esc((c.start || "").slice(11, 19))}</td><td>${c.running ? secs((now - new Date(c.start).getTime()) / 1000) + " …" : secs(c.duration)}</td><td>${fmt(c.tin || 0)} / ${fmt(c.tout || 0)}</td><td>${c.tools ?? "-"}</td><td>${c.running ? '<span class="pill on">working</span>' : c.ok ? '<span class="pill ok">ok</span>' : `<span class="pill bad">${esc((c.error || "failed").slice(0, 60))}</span>`}</td></tr>`).join("")}</table>
+    if (cs.length) body += `<table class="t"><tr><th>#</th><th>Attempt</th><th>Started</th><th>Time</th><th>Tokens in / out</th><th>Tools</th><th>Result</th></tr>${cs.map((c, n) => `<tr data-call-log="${esc(c.log || "")}" class="${c === shownCall ? "sel" : ""}" title="Show this call's log"><td>${n + 1}${c.followup ? " ↻" : ""}</td><td>${c.attempt ?? "-"}</td><td>${esc((c.start || "").slice(11, 19))}</td><td>${c.running ? secs((now - new Date(c.start).getTime()) / 1000) + " …" : secs(c.duration)}</td><td>${fmt(c.tin || 0)} / ${fmt(c.tout || 0)}</td><td>${c.tools ?? "-"}</td><td>${c.running ? '<span class="pill on">working</span>' : c.ok ? '<span class="pill ok">ok</span>' : `<span class="pill bad">${esc((c.error || "failed").slice(0, 60))}</span>`}</td></tr>`).join("")}</table>
       <div class="hint" style="margin-top:6px">↻ marks a follow-up turn in the same session, used when a reply had no usable JSON.</div>`;
+    body += `<div class="loghead"><h4>Log</h4>${shownCall && shownCall.running ? '<span class="pill ok"><span class="livedot"></span> live</span>' : ""}<span class="hint" id="ag-log-meta"></span></div><div class="logbox" id="ag-log"></div>`;
     const last = [...cs].reverse().find(c => c.output);
-    if (last) body += `<h4 style="margin:12px 0 0">Latest output</h4><div class="snippet">${esc(last.output.slice(-900))}</div>`;
+    if (last) body += `<h4 style="margin:12px 0 0">Final output</h4><div class="snippet">${esc(last.output.slice(-900))}</div>`;
     if (l.key === "plan" && r.plan) body += `<h4 style="margin:12px 0 4px">Plan</h4><div class="snippet">${esc(r.plan.summary || "")}${(r.plan.files || []).length ? "\nFiles: " + esc(r.plan.files.join(", ")) : ""}${(r.plan.acceptance_criteria || []).map(a => "\n✓ " + esc(a)).join("")}</div>`;
     if (l.key === "review" && r.review) body += `<h4 style="margin:12px 0 4px">Verdict: ${esc(r.review.verdict)}</h4>${(r.review.issues || []).length ? `<div class="snippet">${r.review.issues.map(x => "· " + esc(x)).join("\n")}</div>` : ""}`;
     if (!cs.length) body += '<div class="empty">This agent has not been called yet.</div>';
@@ -707,6 +731,75 @@ function renderAgents() {
     <div class="ag-detail"><h4><span class="who" style="background:${l.color}">${esc(l.short)}</span>${esc(l.label)} <span class="pill ${st === "cur" ? "on" : st === "done" ? "ok" : st === "bad" ? "bad" : ""}">${stateText}</span></h4>
       <div class="does">${esc(l.does)}</div>${body}</div>
     <div class="ag-foot">${esc(r.status)}${r.status === "running" ? " · updates every 3 seconds" : ""} · ${esc(r.project)}</div>`;
+  renderLogBox();
+  syncLog();
+}
+
+const DEMO_LOGS = {
+  "04-implementer.jsonl": [
+    { kind: "tool", at: "07:42:03", tool: "read", summary: "src/app.js", status: "completed", ms: 12, output: "const express = require('express');\nconst app = express();" },
+    { kind: "text", at: "07:42:19", text: "The app has no rate limiting. I will add a token-bucket middleware and apply it to every route." },
+    { kind: "tool", at: "07:42:40", tool: "write", summary: "src/rateLimit.js (1204 characters)", status: "completed", ms: 8, output: "" },
+    { kind: "tool", at: "07:43:02", tool: "bash", summary: "npm test --silent", status: "completed", ms: 4210, output: "FAIL tests/rateLimit.test.js\n  ● returns 429 after 100 requests\n    expected 429, received 200" },
+    { kind: "step", at: "07:43:03", tokens_in: 17200, tokens_out: 410, reason: "tool-calls" },
+    { kind: "text", at: "07:43:20", text: "The limiter is not applied before the routes. Moving app.use(rateLimit) above them." },
+    { kind: "tool", at: "07:43:41", tool: "edit", summary: "src/app.js", status: "completed", ms: 6, output: "" },
+  ],
+};
+
+function renderLogBox() {
+  const box = document.getElementById("ag-log");
+  if (!box) return;
+  const stick = box.dataset.ready ? box.scrollHeight - box.scrollTop - box.clientHeight < 40 : true;
+  const before = box.scrollTop;
+  const rows = agentsLog.entries.map(e => {
+    const at = `<span class="at">${esc(e.at || "")}</span>`;
+    if (e.kind === "tool") {
+      const ok = e.status === "completed", cls = ok ? "ok" : e.status === "error" ? "bad" : "dim";
+      const head = `<span class="tool">${esc(e.tool)}</span> ${esc(e.summary)} <span class="${cls}">${ok ? "✓" : e.status === "error" ? "✗" : "…"}${e.ms != null ? " " + e.ms + "ms" : ""}</span>${e.error ? ` <span class="bad">${esc(e.error)}</span>` : ""}`;
+      const inner = e.output ? `<details><summary>${head}</summary><pre>${esc(e.output)}</pre></details>` : head;
+      return `<div class="lg">${at}<span class="ic">🔧</span><span class="body">${inner}</span></div>`;
+    }
+    if (e.kind === "text") return `<div class="lg">${at}<span class="ic">💬</span><span class="body say">${esc(e.text)}</span></div>`;
+    if (e.kind === "thinking") return `<div class="lg">${at}<span class="ic">💭</span><span class="body dim">${esc(e.text)}</span></div>`;
+    if (e.kind === "step") return `<div class="lg">${at}<span class="ic">⚡</span><span class="body dim">step done · ${fmt(e.tokens_in)} in / ${fmt(e.tokens_out)} out${e.reason ? " · " + esc(e.reason) : ""}</span></div>`;
+    if (e.kind === "error") return `<div class="lg">${at}<span class="ic">⛔</span><span class="body bad">${esc(e.text)}</span></div>`;
+    return `<div class="lg">${at}<span class="ic">·</span><span class="body dim">${esc(e.text)}</span></div>`;
+  });
+  let note = "";
+  if (!agentsLogTarget) note = "This agent has not been called yet.";
+  else if (!agentsLogTarget.log || agentsLog.missing) note = agentsLogTarget.running
+    ? "No live log for this call: it started before live logs were added. Calls that start after the next factory restart are logged live."
+    : "No log was recorded for this call (it ran before live logs were added).";
+  else if (!rows.length) note = agentsLogTarget.running ? "Waiting for the agent's first event..." : "This call wrote no events.";
+  box.innerHTML = rows.join("") || `<div class="none">${esc(note)}</div>`;
+  box.dataset.ready = "1";
+  box.scrollTop = stick ? box.scrollHeight : before;
+  const meta = document.getElementById("ag-log-meta");
+  if (meta) meta.textContent = agentsLog.entries.length ? `${agentsLog.entries.length} events · click a tool to see its output` : "";
+}
+
+async function syncLog() {
+  if (!agentsRun || !agentsLogTarget) { renderLogBox(); return; }
+  const target = agentsLogTarget;
+  if (agentsLog.run !== agentsRun || agentsLog.name !== target.log) {
+    agentsLog = { run: agentsRun, name: target.log, entries: [], after: 0, missing: false, busy: false };
+  }
+  if (!target.log) { renderLogBox(); return; }
+  if (agentsLog.busy || (agentsLog.done && !target.running)) { renderLogBox(); return; }
+  agentsLog.busy = true;
+  try {
+    if (!LIVE) { agentsLog.entries = DEMO_LOGS[target.log] || []; agentsLog.missing = !DEMO_LOGS[target.log]; return; }
+    const res = await fetch(`/api/runs/${encodeURIComponent(agentsRun)}/logs/${encodeURIComponent(target.log)}?after=${agentsLog.after}`);
+    if (res.status === 404) { agentsLog.missing = true; return; }
+    if (!res.ok) return;
+    const data = await res.json();
+    agentsLog.missing = false;
+    if (data.entries.length) agentsLog.entries = agentsLog.entries.concat(data.entries);
+    agentsLog.after = data.next;
+    if (!target.running && !data.entries.length) agentsLog.done = true;  // a finished call: nothing more will come
+  } catch (e) { /* try again next tick */ }
+  finally { agentsLog.busy = false; renderLogBox(); }
 }
 
 function modelLabel(m) {
@@ -838,7 +931,9 @@ document.addEventListener("click", async e => {
   const agBtn = e.target.closest("[data-agents]");
   if (agBtn) { e.stopPropagation(); openAgents(agBtn.dataset.agents); return; }
   const agStep = e.target.closest("[data-agent-step]");
-  if (agStep) { agentsSel = agentsSel === agStep.dataset.agentStep ? null : agStep.dataset.agentStep; renderAgents(); return; }
+  if (agStep) { agentsSel = agentsSel === agStep.dataset.agentStep ? null : agStep.dataset.agentStep; agentsCall = null; renderAgents(); return; }
+  const callRow = e.target.closest("tr[data-call-log]");
+  if (callRow && agentsRun) { agentsCall = callRow.dataset.callLog || null; renderAgents(); return; }
   if (e.target.closest("#agents-close") || e.target.id === "agents-modal") { closeAgents(); return; }
   const modeBtn = e.target.closest("#model-toggle button[data-mode]");
   if (modeBtn) { setModelMode(modeBtn.dataset.mode); return; }
@@ -978,6 +1073,7 @@ if (LIVE) {
   loadSettings(); setInterval(loadSettings, 15000);
   setInterval(() => { if (["agents", "inbox"].includes(page)) loadDetails().then(renderPage); }, 10000);
   setInterval(refreshAgents, 3000);
+  setInterval(() => { if (agentsRun && agentsLogTarget && agentsLogTarget.running) syncLog(); }, 1500);
 }
 else {
   document.getElementById("demo-banner").hidden = false;
@@ -998,7 +1094,7 @@ else {
         { ts: t(10), type: "agent_start", role: "implementer", attempt: 1, model: "therixai/qwen3-coder-next" },
         { ts: t(6), type: "agent_end", role: "implementer", attempt: 1, ok: true, duration_s: 233, tokens_in: 31000, tokens_out: 1100, tool_calls: 14, model: "therixai/qwen3-coder-next", output: "Implemented src/rateLimit.js and applied it in src/app.js." },
         { ts: t(5), type: "attempt_failed", attempt: 1, reason: "gates" },
-        { ts: t(1), type: "agent_start", role: "implementer", attempt: 2, model: "therixai/qwen3-coder-next" },
+        { ts: t(1), type: "agent_start", role: "implementer", attempt: 2, model: "therixai/qwen3-coder-next", log: "04-implementer.jsonl" },
       ] },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },
     { id: "RUN-002", request: "Fix timezone bug in monthly invoice dates", project: "billing", status: "failed", stage: "failed", attempt: 3, error: "Checks still failing after 3 attempts.", usage: usage(120000, 5200, 900, 8), updated_at: t(40) },

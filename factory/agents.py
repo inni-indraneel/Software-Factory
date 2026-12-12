@@ -34,8 +34,9 @@ class AgentResult:
 
 class AgentRunner(Protocol):
     def run(self, role: str, prompt: str, workdir: Path,
-            session_id: str | None = None) -> AgentResult:
-        """Run one agent turn. With session_id, continue that conversation."""
+            session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
+        """Run one agent turn. With session_id, continue that conversation. With log_path,
+        write the agent's events there as they happen (JSON lines)."""
         ...
 
 
@@ -123,15 +124,44 @@ class OpencodeRunner:
             env[REMOTE_KEY_ENV] = self.config.llm_token
         return env
 
+    def _secrets(self) -> list[str]:
+        values = [self.config.llm_token, self.config.floor_team_token()]
+        return [v for v in values if v and len(v) >= 8]
+
     def run(self, role: str, prompt: str, workdir: Path,
-            session_id: str | None = None) -> AgentResult:
+            session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
         model = self.model_fn()
         env = self.env_for(model)
+        log = None
+        on_line = None
+        if log_path:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log = log_path.open("a", buffering=1)
+            secrets = self._secrets()
+
+            def on_line(stream: str, line: str) -> None:
+                for secret in secrets:  # the agent may echo its environment into its output
+                    line = line.replace(secret, "[REDACTED]")
+                line = line.rstrip("\n")
+                if not line:
+                    return
+                if stream == "stdout" and line.startswith("{"):
+                    log.write(line + "\n")
+                else:
+                    kind = "stderr" if stream == "stderr" else "raw"
+                    log.write(json.dumps({"type": kind, "text": line}) + "\n")
+        try:
+            return self._run_locked(role, prompt, workdir, session_id, model, env, on_line)
+        finally:
+            if log:
+                log.close()
+
+    def _run_locked(self, role, prompt, workdir, session_id, model, env, on_line) -> AgentResult:
         with AGENT_LOCK:
             start = time.monotonic()
             try:
                 proc = procs.run(self.command(prompt, session_id, model), cwd=workdir, env=env,
-                                 timeout=self.config.step_timeout_s)
+                                 timeout=self.config.step_timeout_s, on_line=on_line)
             except FileNotFoundError:
                 return AgentResult(
                     role, "", False, -1, 0.0,

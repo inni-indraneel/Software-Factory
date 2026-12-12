@@ -97,8 +97,8 @@ def test_settings_api_without_token(config, monkeypatch):
 class SwitchingRunner(FakeRunner):
     """Planner and tester on the local model, the rest on the remote one."""
 
-    def run(self, role, prompt, workdir, session_id=None) -> AgentResult:
-        result = super().run(role, prompt, workdir, session_id)
+    def run(self, role, prompt, workdir, session_id=None, log_path=None) -> AgentResult:
+        result = super().run(role, prompt, workdir, session_id, log_path)
         result.model = "ollama/m-local" if role in ("planner", "tester") else "therixai/m-remote"
         return result
 

@@ -58,8 +58,19 @@ class FakeRunner:
         self.sessions: list[str | None] = []  # session_id passed on each call
 
     def run(self, role: str, prompt: str, workdir: Path,
-            session_id: str | None = None) -> AgentResult:
+            session_id: str | None = None, log_path: Path | None = None) -> AgentResult:
         self.calls.append((role, prompt))
+        if log_path:  # like the real runner: events written while the agent works
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a") as fh:
+                for event in (
+                    {"type": "tool_use", "timestamp": 1797062138477, "part": {
+                        "type": "tool", "tool": "bash", "state": {
+                            "status": "completed", "input": {"command": "ls"}, "output": "calc.py\n",
+                            "time": {"start": 1797062138477, "end": 1797062138512}}}},
+                    {"type": "text", "part": {"type": "text", "text": f"{role} working"}},
+                ):
+                    fh.write(json.dumps(event) + "\n")
         self.sessions.append(session_id)
         n = sum(1 for r, _ in self.calls if r == role)
         text = self.roles[role](workdir, prompt, n) if role in self.roles else ""

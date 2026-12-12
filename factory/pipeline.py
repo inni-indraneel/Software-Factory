@@ -11,6 +11,7 @@ from .agents import AgentResult, AgentRunner
 from .config import Config
 from .floor import NOW as _NOW
 from .floor import NullReporter
+from .logs import log_name
 from .projects import ProjectStore
 from .store import Recorder, Run, RunStore, now_iso
 
@@ -43,11 +44,15 @@ class Pipeline:
     def _agent(self, run: Run, rec: Recorder, role: str, prompt: str, workdir: Path,
                session_id: str | None = None) -> AgentResult:
         model_fn = getattr(self.runner, "model_fn", None)
+        name = log_name(run.usage["agent_calls"] + 1, role)
+        log_path = self.store.run_dir(run.id) / "logs" / name
         rec.event("agent_start", role=role, attempt=run.attempt, prompt_chars=len(prompt),
-                  followup=bool(session_id), model=model_fn() if callable(model_fn) else None)
+                  followup=bool(session_id), model=model_fn() if callable(model_fn) else None,
+                  log=name)
         self._report("agent", True)
         try:
-            result = self.runner.run(role, prompt, workdir, session_id=session_id)
+            result = self.runner.run(role, prompt, workdir, session_id=session_id,
+                                     log_path=log_path)
         finally:
             self._report("agent", False)
         usage = run.usage

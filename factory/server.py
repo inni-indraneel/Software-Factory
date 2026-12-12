@@ -12,6 +12,7 @@ from . import repo
 from .agents import AgentRunner, OpencodeRunner
 from .config import Config
 from .floor import create_reporter
+from .logs import LOG_NAME, read_entries
 from .pipeline import Pipeline
 from .projects import ProjectStore, validate_git_url
 from .settings import RuntimeSettings
@@ -102,6 +103,32 @@ def create_app(config: Config, runner: AgentRunner | None = None,
         if not path.exists():
             raise HTTPException(404, "No report yet")
         return path.read_text()
+
+    def _secrets() -> list[str]:
+        values = [config.llm_token, config.floor_team_token()]
+        values += [p.token for p in projects.list()]
+        return [v for v in values if v]
+
+    @app.get("/api/runs/{run_id}/logs")
+    def list_logs(run_id: str) -> list[dict]:
+        if not store.load(run_id):
+            raise HTTPException(404, f"No run {run_id}")
+        folder = store.run_dir(run_id) / "logs"
+        files = sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+        return [{"name": f.name, "role": f.stem.split("-", 1)[1], "size": f.stat().st_size,
+                 "modified": f.stat().st_mtime} for f in files]
+
+    @app.get("/api/runs/{run_id}/logs/{name}")
+    def get_log(run_id: str, name: str, after: int = 0, limit: int = 400) -> dict:
+        if not LOG_NAME.match(name):
+            raise HTTPException(400, "Not a log name.")
+        if not store.load(run_id):
+            raise HTTPException(404, f"No run {run_id}")
+        path = store.run_dir(run_id) / "logs" / name
+        if not path.is_file():
+            raise HTTPException(404, "No such log (the call may predate live logs).")
+        return {"name": name, **read_entries(path, max(after, 0), min(max(limit, 1), 1000),
+                                             redact=_secrets())}
 
     @app.post("/api/runs", status_code=201)
     def create_run(body: NewRun) -> dict:
