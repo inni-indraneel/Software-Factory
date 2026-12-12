@@ -12,6 +12,7 @@ from . import repo
 from .agents import AgentRunner, OpencodeRunner
 from .config import Config
 from .pipeline import Pipeline
+from .projects import ProjectStore, validate_git_url
 from .store import RunStore
 from .worker import Worker
 
@@ -24,10 +25,24 @@ class NewRun(BaseModel):
     project: str | None = None
 
 
+class NewProject(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    git_url: str = Field(min_length=1, description="https:// clone URL of the repo")
+    username: str = ""
+    token: str = Field("", description="Access token with read and write access to the repo")
+    problem_path: str | None = Field(None, description="Problem statement file, if not standard")
+    test_command: str | None = None
+
+
+class ProjectRun(BaseModel):
+    request: str = Field("", description="Leave empty to build the repo's problem statement")
+
+
 def create_app(config: Config, runner: AgentRunner | None = None,
                start_worker: bool = True) -> FastAPI:
     store = RunStore(config.runs_dir)
-    pipeline = Pipeline(store, config, runner or OpencodeRunner(config))
+    projects = ProjectStore(config.runs_dir)
+    pipeline = Pipeline(store, config, runner or OpencodeRunner(config), projects)
     worker = Worker(store, pipeline)
     worker.recover()
     if start_worker:
@@ -35,6 +50,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
 
     app = FastAPI(title="Software Factory")
     app.state.store, app.state.worker, app.state.config = store, worker, config
+    app.state.projects = projects
 
     @app.get("/")
     def index() -> FileResponse:
@@ -68,6 +84,40 @@ def create_app(config: Config, runner: AgentRunner | None = None,
         if not repo.is_git_repo(repo_path):
             raise HTTPException(400, f"Not a git repository: {body.repo}")
         run = store.create(body.request.strip(), str(repo_path), body.project)
+        worker.submit(run.id)
+        return run.to_dict()
+
+    @app.get("/api/projects")
+    def list_projects() -> list[dict]:
+        return [p.public() for p in projects.list()]
+
+    @app.post("/api/projects", status_code=201)
+    def create_project(body: NewProject) -> dict:
+        try:
+            url = validate_git_url(body.git_url)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        try:
+            repo.check_access(url, repo.askpass_script(projects.root), body.username,
+                              body.token, projects.root)
+        except repo.RepoError as exc:
+            raise HTTPException(400, f"Could not reach the repo with these credentials: {exc}")
+        project = projects.create(body.name, url, body.username, body.token,
+                                  body.problem_path, body.test_command)
+        return project.public()
+
+    @app.delete("/api/projects/{project_id}", status_code=204)
+    def delete_project(project_id: str) -> None:
+        if not projects.delete(project_id):
+            raise HTTPException(404, f"No project {project_id}")
+
+    @app.post("/api/projects/{project_id}/runs", status_code=201)
+    def run_project(project_id: str, body: ProjectRun | None = None) -> dict:
+        project = projects.get(project_id)
+        if not project:
+            raise HTTPException(404, f"No project {project_id}")
+        run = store.create_for_project(project.id, project.name, project.git_url,
+                                       body.request if body else "")
         worker.submit(run.id)
         return run.to_dict()
 

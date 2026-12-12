@@ -8,14 +8,17 @@ from . import gates as G
 from . import prompts, repo
 from .agents import AgentResult, AgentRunner
 from .config import Config
+from .projects import ProjectStore
 from .store import Recorder, Run, RunStore, now_iso
 
 
 class Pipeline:
-    def __init__(self, store: RunStore, config: Config, runner: AgentRunner):
+    def __init__(self, store: RunStore, config: Config, runner: AgentRunner,
+                 projects: ProjectStore | None = None):
         self.store = store
         self.config = config
         self.runner = runner
+        self.projects = projects
 
     # -- helpers ---------------------------------------------------------------
 
@@ -56,6 +59,8 @@ class Pipeline:
 
     def _gates(self, run: Run, work: Path) -> list[G.GateResult]:
         cfg = self.config
+        if not run.test_command:  # a new project may only now have a test setup
+            run.test_command = repo.detect_test_command(work)
         changed = repo.changed_files(work)
         diff_text = repo.diff(work, max_chars=200_000)
         results = [
@@ -77,11 +82,21 @@ class Pipeline:
         rec.event("run_start", request=run.request, repo=run.repo, model=cfg.model)
         try:
             self._stage(run, rec, "understand")
-            work = repo.create_worktree(
-                Path(run.repo), self.store.run_dir(run.id) / "workspace", run.branch
-            )
+            project = self._project(run)
+            workspace = self.store.run_dir(run.id) / "workspace"
+            if project:
+                work = repo.clone_branch(project.git_url, workspace, run.branch,
+                                         repo.askpass_script(self.projects.root),
+                                         project.username, project.token)
+                rec.event("cloned", url=project.git_url, branch=run.branch)
+                if not run.request:
+                    self._load_problem_statement(run, rec, work, project.problem_path)
+                run.test_command = (project.test_command or repo.detect_test_command(work)
+                                    or cfg.test_command)
+            else:
+                work = repo.create_worktree(Path(run.repo), workspace, run.branch)
+                run.test_command = cfg.test_command or repo.detect_test_command(work)
             run.workspace = str(work)
-            run.test_command = cfg.test_command or repo.detect_test_command(work)
             repo_map = repo.repo_map(work)
             standards = cfg.standards()
             baseline = G.command_gate("baseline-tests", run.test_command, work, cfg.test_timeout_s)
@@ -150,10 +165,15 @@ class Pipeline:
                     continue
 
                 self._stage(run, rec, "commit")
-                run.commit = repo.commit(work, f"feat: {run.request.splitlines()[0][:72]}\n\n"
-                                               f"Built by Software Factory run {run.id}.")
+                run.commit = repo.commit(work, commit_message(run))
+                if project:
+                    self._stage(run, rec, "push")
+                    repo.push_branch(work, run.branch, repo.askpass_script(self.projects.root),
+                                     project.username, project.token)
+                    run.pushed = True
+                    rec.event("pushed", branch=run.branch, url=project.git_url)
                 run.status, run.stage = "done", "done"
-                rec.event("run_done", commit=run.commit, branch=run.branch)
+                rec.event("run_done", commit=run.commit, branch=run.branch, pushed=run.pushed)
                 break
             else:
                 run.status, run.stage = "failed", "failed"
@@ -170,14 +190,59 @@ class Pipeline:
         return run
 
 
+    def _project(self, run: Run):
+        if not run.project_id:
+            return None
+        project = self.projects.get(run.project_id) if self.projects else None
+        if not project:
+            raise repo.RepoError(f"Project {run.project_id} no longer exists.")
+        return project
+
+    def _load_problem_statement(self, run: Run, rec: Recorder, work: Path,
+                                preferred: str | None) -> None:
+        found = repo.find_problem_statement(work, preferred)
+        if not found:
+            where = preferred or "PROBLEM_STATEMENT.md, PROBLEM.md or README.md"
+            raise repo.RepoError(f"No problem statement found in the repo (looked for {where}).")
+        path, text = found
+        run.problem_path = path
+        run.title = problem_title(text, path)
+        run.request = (
+            f"Build what the problem statement in `{path}` asks for, as a complete, working "
+            f"project in this repository, with automated tests.\n\n--- {path} ---\n{text}"
+        )
+        self.store.save(run)
+        rec.event("problem_statement", path=path, chars=len(text), title=run.title)
+
+
+def problem_title(text: str, path: str) -> str:
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            return line.lstrip("#").strip()[:120] or path
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), path)
+    return first[:120]
+
+
+def commit_message(run: Run) -> str:
+    subject = (run.title or run.request.splitlines()[0]).strip()
+    if len(subject) > 72:
+        subject = subject[:72].rsplit(" ", 1)[0] + "..."
+    body = f"Built by Software Factory run {run.id}."
+    if run.problem_path:
+        body += f"\nSource: {run.problem_path}"
+    return f"feat: {subject}\n\n{body}"
+
+
 def write_report(store: RunStore, run: Run) -> Path:
     u = run.usage
     lines = [
-        f"# {run.id}: {run.request.splitlines()[0]}",
+        f"# {run.id}: {run.title or run.request.splitlines()[0]}",
         "",
         f"- Status: **{run.status}**" + (f" ({run.error})" if run.error else ""),
         f"- Repo: `{run.repo}`",
-        f"- Branch: `{run.branch}`" + (f", commit `{run.commit[:10]}`" if run.commit else ""),
+        f"- Branch: `{run.branch}`" + (f", commit `{run.commit[:10]}`" if run.commit else "")
+        + (" (pushed)" if run.pushed else ""),
         f"- Attempts: {run.attempt}",
         f"- Test command: `{run.test_command}`",
         (f"- Agent calls: {u['agent_calls']}, tokens in/out: {u['tokens_in']}/{u['tokens_out']}, "

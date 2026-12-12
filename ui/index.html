@@ -103,6 +103,16 @@
   .modal textarea { min-height: 110px; resize: vertical; }
   .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   .err { color: var(--blocked); font-size: 12px; margin-top: 8px; min-height: 14px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .modal select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff; }
+  .sec-title .add { cursor: pointer; font-size: 16px; padding: 0 4px; border-radius: 4px; }
+  .sec-title .add:hover { background: #f2f2f5; color: var(--text); }
+  .proj-actions { display: none; gap: 2px; }
+  .nav:hover .proj-actions { display: inline-flex; }
+  .icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 5px; border-radius: 4px; font-size: 13px; line-height: 20px; }
+  .icon-btn:hover { background: #e6e6ec; color: var(--text); }
+  .git { color: var(--muted); font-size: 11px; }
+  .chip.pushed { background: #e8f6ee; color: #1d7a45; }
 </style>
 </head>
 <body>
@@ -125,7 +135,7 @@
   <div class="nav" data-view="agents"><span class="left">⚙ My agents' work</span><span class="count" id="c-agents"></span></div>
   <div class="nav active" data-view="all"><span class="left">▤ All runs</span><span class="count" id="c-all"></span></div>
   <div class="nav" data-view="blocked"><span class="left">⛔ Blocked</span><span class="count" id="c-blocked"></span></div>
-  <div class="sec-title">Projects</div>
+  <div class="sec-title">Projects <span class="add" id="add-project-btn" title="Add a git project">+</span></div>
   <div id="projects"></div>
 </aside>
 
@@ -145,15 +155,41 @@
   <div class="body" id="d-body"></div>
 </aside>
 
+<div class="modal-bg" id="project-modal">
+  <form class="modal" id="project-form" autocomplete="off">
+    <h3>Add project</h3>
+    <label for="p-name">Project name</label>
+    <input id="p-name" required placeholder="Invoice service">
+    <label for="p-url">Git URL</label>
+    <input id="p-url" required placeholder="https://github.com/org/repo.git">
+    <label for="p-user">Username</label>
+    <input id="p-user" placeholder="Your git username" autocomplete="off">
+    <label for="p-token">Access token</label>
+    <input id="p-token" type="password" placeholder="Token with read and write access to the repo" autocomplete="new-password">
+    <div class="hint">Stored only on this machine and used only for clone and push. It is never shown again or given to the agents.</div>
+    <label for="p-problem">Problem statement file (optional)</label>
+    <input id="p-problem" placeholder="Auto: PROBLEM_STATEMENT.md, PROBLEM.md or README.md">
+    <label for="p-test">Test command (optional)</label>
+    <input id="p-test" placeholder="Auto-detected, e.g. npm test">
+    <div class="err" id="p-err"></div>
+    <div class="actions"><button type="button" class="btn" id="p-cancel">Cancel</button><button class="btn primary" id="p-save">Check access and save</button></div>
+  </form>
+</div>
+
 <div class="modal-bg" id="modal">
   <form class="modal" id="new-run-form">
     <h3>New run</h3>
-    <label for="f-repo">Repository path (local git repo)</label>
-    <input id="f-repo" required placeholder="/path/to/repo">
-    <label for="f-project">Project label (optional)</label>
-    <input id="f-project" placeholder="Defaults to the repo folder name">
+    <label for="f-target">Build in</label>
+    <select id="f-target"></select>
+    <div id="local-fields">
+      <label for="f-repo">Repository path (local git repo)</label>
+      <input id="f-repo" placeholder="/path/to/repo">
+      <label for="f-project">Project label (optional)</label>
+      <input id="f-project" placeholder="Defaults to the repo folder name">
+    </div>
     <label for="f-request">Feature request</label>
-    <textarea id="f-request" required placeholder="Describe the feature to build"></textarea>
+    <textarea id="f-request" placeholder="Describe the feature to build"></textarea>
+    <div class="hint" id="f-request-hint" hidden>Leave empty to build what the repo's problem statement asks for.</div>
     <div class="err" id="f-err"></div>
     <div class="actions"><button type="button" class="btn" id="f-cancel">Cancel</button><button class="btn primary">Start run</button></div>
   </form>
@@ -162,7 +198,7 @@
 <script>
 const LIVE = location.protocol.startsWith("http");
 const ROLE = { queued: "Queue", understand: "Coordinator", plan: "Planner", write_tests: "Tester",
-  implement: "Implementer", gates: "Gates", review: "Reviewer", commit: "Coordinator",
+  implement: "Implementer", gates: "Gates", review: "Reviewer", commit: "Coordinator", push: "Coordinator",
   done: "Coordinator", failed: "Coordinator" };
 const ROLE_COLOR = { Queue: "#9a9aa6", Coordinator: "#2b2b33", Planner: "#5e6ad2", Tester: "#3fae6a",
   Implementer: "#e0673a", Gates: "#8e6ad2", Reviewer: "#d14b8f" };
@@ -175,6 +211,7 @@ const COLUMNS = [
 ];
 
 let runs = [];
+let projects = [];
 let view = "all";
 let openId = null;
 
@@ -183,7 +220,7 @@ function column(r) {
   if (r.status === "queued") return "todo";
   if (r.status === "done") return "done";
   if (r.status === "failed") return "blocked";
-  return ["review", "commit"].includes(r.stage) ? "review" : "progress";
+  return ["review", "commit", "push"].includes(r.stage) ? "review" : "progress";
 }
 function ago(iso) {
   if (!iso) return "";
@@ -194,6 +231,8 @@ function ago(iso) {
   return Math.floor(s / 86400) + "d ago";
 }
 function prio(r) { return r.attempt >= 3 ? "p3" : r.attempt === 2 ? "p2" : "p1"; }
+function title(r) { return r.title || (r.request || "").split("\n")[0] || "Untitled run"; }
+function host(url) { try { const u = new URL(url); return u.host + u.pathname.replace(/\.git$/, ""); } catch (e) { return url; } }
 function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
 
 function cardHTML(r) {
@@ -204,8 +243,8 @@ function cardHTML(r) {
   const reason = r.status === "failed" && r.error ? `<div class="reason">⛔ ${esc(r.error)}</div>` : "";
   return `<div class="card" data-id="${esc(r.id)}">
     <div class="top"><span class="prio ${prio(r)}"><i></i><i></i><i></i></span><span>${esc(r.id)}</span><span class="spacer"></span>${working}</div>
-    <h3>${esc(r.request.split("\n")[0])}</h3>
-    <span class="chip">▣ ${esc(r.project)}</span>${attempt}
+    <h3>${esc(title(r))}</h3>
+    <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
     <div class="foot"><span class="who" style="background:${ROLE_COLOR[role] || "#2b2b33"}">${esc(role[0])}</span><span>${esc(role)}</span><span class="spacer"></span><span>${fmt(r.usage.tokens_in + r.usage.tokens_out)} tok · Updated ${ago(r.updated_at)}</span></div>
     ${reason}</div>`;
 }
@@ -213,7 +252,7 @@ function cardHTML(r) {
 function visibleRuns() {
   if (view === "agents") return runs.filter(r => r.status === "running");
   if (view === "blocked") return runs.filter(r => r.status === "failed");
-  if (view.startsWith("project:")) return runs.filter(r => r.project === view.slice(8));
+  if (view.startsWith("project:")) return runs.filter(r => (r.project_id || r.project) === view.slice(8));
   return runs;
 }
 
@@ -227,6 +266,10 @@ function render() {
     </section>`;
   }).join("");
   document.getElementById("board-count").textContent = `${list.length} runs`;
+  const key = view.startsWith("project:") ? view.slice(8) : null;
+  document.getElementById("view-title").textContent = key
+    ? (projects.find(p => p.id === key)?.name || runs.find(r => (r.project_id || r.project) === key)?.project || key)
+    : { all: "All runs", agents: "My agents' work", blocked: "Blocked" }[view];
   document.getElementById("c-all").textContent = runs.length;
   document.getElementById("c-agents").textContent = runs.filter(r => r.status === "running").length || "";
   document.getElementById("c-blocked").textContent = runs.filter(r => r.status === "failed").length || "";
@@ -239,11 +282,21 @@ function render() {
   const secs = runs.reduce((a, r) => a + r.usage.agent_seconds, 0);
   document.getElementById("meter").textContent = `Tokens ${fmt(tin)} in / ${fmt(tout)} out · Agent time ${Math.round(secs / 60)}m`;
 
-  const projects = {};
-  runs.forEach(r => (projects[r.project] = projects[r.project] || []).push(r));
-  document.getElementById("projects").innerHTML = Object.entries(projects).map(([name, rs]) => `
-    <div class="nav ${view === "project:" + name ? "active" : ""}" data-view="project:${esc(name)}"><span class="left">▣ <span class="trunc">${esc(name)}</span></span><span class="count">${rs.length}</span></div>
-    <div class="sub">${rs.slice(0, 6).map(r => `<div class="nav" data-open="${esc(r.id)}"><span class="left"><span class="${COLUMNS.find(c => c.key === column(r)).dot}"></span><span class="trunc">${esc(r.request.split("\n")[0])}</span></span>${r.status === "running" ? '<span class="live"></span>' : ""}</div>`).join("")}</div>`).join("");
+  const groups = projects.map(p => ({ key: p.id, name: p.name, git: p.git_url, project: p, runs: [] }));
+  runs.forEach(r => {
+    const key = r.project_id || r.project;
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key, name: r.project, runs: [] }; groups.push(g); }
+    g.runs.push(r);
+  });
+  const runRow = r => `<div class="nav" data-open="${esc(r.id)}"><span class="left"><span class="${COLUMNS.find(c => c.key === column(r)).dot}"></span><span class="trunc">${esc(title(r))}</span></span>${r.status === "running" ? '<span class="live"></span>' : ""}</div>`;
+  document.getElementById("projects").innerHTML = groups.map(g => `
+    <div class="nav ${view === "project:" + g.key ? "active" : ""}" data-view="project:${esc(g.key)}" title="${esc(g.git || g.name)}">
+      <span class="left">${g.project ? "⎇" : "▣"} <span class="trunc">${esc(g.name)}${g.git ? `<br><span class="git">${esc(host(g.git))}</span>` : ""}</span></span>
+      ${g.project ? `<span class="proj-actions"><button class="icon-btn" data-run-project="${esc(g.key)}" title="Build from the problem statement">▶</button><button class="icon-btn" data-delete-project="${esc(g.key)}" title="Remove project">✕</button></span>` : ""}
+      <span class="count">${g.runs.length}</span>
+    </div>
+    <div class="sub">${g.runs.slice(0, 6).map(runRow).join("")}</div>`).join("") || '<div class="empty">No projects yet. Use + to add a git repo.</div>';
   if (openId) renderDrawer();
 }
 
@@ -254,7 +307,7 @@ async function renderDrawer() {
   if (LIVE) {
     try { const res = await fetch(`/api/runs/${encodeURIComponent(openId)}`); if (res.ok) { r = await res.json(); events = r.events; } } catch (e) { /* keep last data */ }
   }
-  document.getElementById("d-title").textContent = `${r.id} · ${r.request.split("\n")[0]}`;
+  document.getElementById("d-title").textContent = `${r.id} · ${title(r)}`;
   const u = r.usage;
   const gates = (r.gates || []).map(g => {
     const cls = g.passed ? "pass" : g.blocking ? "fail" : "warn";
@@ -267,7 +320,8 @@ async function renderDrawer() {
     <dl class="kv">
       <dt>Status</dt><dd>${esc(r.status)} · ${esc(r.stage)}${r.attempt ? " · attempt " + r.attempt : ""}</dd>
       <dt>Repo</dt><dd>${esc(r.repo)}</dd>
-      <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}</dd>
+      ${r.problem_path ? `<dt>Problem</dt><dd>${esc(r.problem_path)}</dd>` : ""}
+      <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
       ${r.error ? `<dt>Error</dt><dd style="color:var(--blocked)">${esc(r.error)}</dd>` : ""}
@@ -281,33 +335,99 @@ async function renderDrawer() {
 async function load() {
   if (!LIVE) return;
   try {
-    const res = await fetch("/api/runs");
-    if (res.ok) { runs = await res.json(); render(); }
+    const [r1, r2] = await Promise.all([fetch("/api/runs"), fetch("/api/projects")]);
+    if (r1.ok && r2.ok) { runs = await r1.json(); projects = await r2.json(); render(); }
   } catch (e) { /* server restarting; try again next tick */ }
 }
+async function errorText(res, fallback) {
+  const err = await res.json().catch(() => ({}));
+  if (typeof err.detail === "string") return err.detail;
+  if (Array.isArray(err.detail)) return err.detail.map(d => d.msg).join("; ");
+  return fallback;
+}
+async function startProjectRun(id, request) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(id)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: request || "" }) });
+  if (!res.ok) { alert(await errorText(res, "Could not start the run.")); return false; }
+  load(); return true;
+}
 
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
+  const runBtn = e.target.closest("[data-run-project]");
+  if (runBtn) { e.stopPropagation(); if (LIVE) startProjectRun(runBtn.dataset.runProject); return; }
+  const delBtn = e.target.closest("[data-delete-project]");
+  if (delBtn) {
+    e.stopPropagation();
+    const p = projects.find(x => x.id === delBtn.dataset.deleteProject);
+    if (LIVE && p && confirm(`Remove project "${p.name}" and its saved token from the factory? The repo and past runs are not touched.`)) {
+      await fetch(`/api/projects/${encodeURIComponent(p.id)}`, { method: "DELETE" }); load();
+    }
+    return;
+  }
   const card = e.target.closest("[data-id], [data-open]");
   if (card) { openId = card.dataset.id || card.dataset.open; document.getElementById("drawer").classList.add("open"); renderDrawer(); return; }
   const nav = e.target.closest("[data-view]");
   if (nav) {
     view = nav.dataset.view;
     document.querySelectorAll("[data-view]").forEach(n => n.classList.toggle("active", n === nav));
-    document.getElementById("view-title").textContent = view.startsWith("project:") ? view.slice(8) : nav.textContent.replace(/[0-9]+$/, "").replace(/^[^A-Za-z]+/, "").trim();
     render();
   }
 });
 document.getElementById("d-close").onclick = () => { openId = null; document.getElementById("drawer").classList.remove("open"); };
 const modal = document.getElementById("modal");
-document.getElementById("new-run-btn").onclick = () => { modal.classList.add("open"); document.getElementById("f-err").textContent = LIVE ? "" : "Demo mode: start the server to create runs."; };
+const target = document.getElementById("f-target");
+function syncTarget() {
+  const local = target.value === "__local";
+  document.getElementById("local-fields").hidden = !local;
+  document.getElementById("f-request-hint").hidden = local;
+  document.getElementById("f-request").placeholder = local ? "Describe the feature to build" : "Optional: a specific feature. Empty = build the problem statement.";
+}
+target.onchange = syncTarget;
+document.getElementById("new-run-btn").onclick = () => {
+  const current = view.startsWith("project:") ? view.slice(8) : null;
+  target.innerHTML = projects.map(p => `<option value="${esc(p.id)}" ${p.id === current ? "selected" : ""}>${esc(p.name)} (${esc(host(p.git_url))})</option>`).join("") + '<option value="__local">Local repository path</option>';
+  if (!projects.length) target.value = "__local";
+  syncTarget();
+  modal.classList.add("open");
+  document.getElementById("f-err").textContent = LIVE ? "" : "Demo mode: start the server to create runs.";
+};
 document.getElementById("f-cancel").onclick = () => modal.classList.remove("open");
 document.getElementById("new-run-form").onsubmit = async e => {
   e.preventDefault();
   if (!LIVE) return;
-  const body = { repo: document.getElementById("f-repo").value.trim(), request: document.getElementById("f-request").value.trim(), project: document.getElementById("f-project").value.trim() || null };
+  const request = document.getElementById("f-request").value.trim();
+  const errEl = document.getElementById("f-err");
+  if (target.value !== "__local") {
+    if (await startProjectRun(target.value, request)) { modal.classList.remove("open"); e.target.reset(); }
+    return;
+  }
+  const repoPath = document.getElementById("f-repo").value.trim();
+  if (!repoPath || request.length < 3) { errEl.textContent = "Enter a repository path and a feature request."; return; }
+  const body = { repo: repoPath, request, project: document.getElementById("f-project").value.trim() || null };
   const res = await fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) { const err = await res.json().catch(() => ({})); document.getElementById("f-err").textContent = typeof err.detail === "string" ? err.detail : "Could not start the run."; return; }
+  if (!res.ok) { errEl.textContent = await errorText(res, "Could not start the run."); return; }
   modal.classList.remove("open"); e.target.reset(); load();
+};
+
+const projectModal = document.getElementById("project-modal");
+document.getElementById("add-project-btn").onclick = () => {
+  projectModal.classList.add("open");
+  document.getElementById("p-err").textContent = LIVE ? "" : "Demo mode: start the server to add projects.";
+};
+document.getElementById("p-cancel").onclick = () => { projectModal.classList.remove("open"); document.getElementById("project-form").reset(); };
+document.getElementById("project-form").onsubmit = async e => {
+  e.preventDefault();
+  if (!LIVE) return;
+  const errEl = document.getElementById("p-err"), save = document.getElementById("p-save");
+  const val = id => document.getElementById(id).value.trim();
+  const body = { name: val("p-name"), git_url: val("p-url"), username: val("p-user"), token: document.getElementById("p-token").value, problem_path: val("p-problem") || null, test_command: val("p-test") || null };
+  errEl.textContent = ""; save.disabled = true; save.textContent = "Checking access...";
+  try {
+    const res = await fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) { errEl.textContent = await errorText(res, "Could not save the project."); return; }
+    const p = await res.json();
+    projectModal.classList.remove("open"); e.target.reset();
+    view = "project:" + p.id; await load();
+  } finally { save.disabled = false; save.textContent = "Check access and save"; }
 };
 
 if (LIVE) { load(); setInterval(load, 3000); }
@@ -315,7 +435,9 @@ else {
   document.getElementById("demo-banner").hidden = false;
   const t = m => new Date(Date.now() - m * 60000).toISOString();
   const usage = (i, o, s, c) => ({ agent_calls: c, tokens_in: i, tokens_out: o, agent_seconds: s });
+  projects = [{ id: "invoice-service", name: "Invoice service", git_url: "https://github.com/acme/invoice-service.git", has_token: true }];
   runs = [
+    { id: "RUN-006", title: "Invoice service: monthly billing API", request: "", project: "Invoice service", project_id: "invoice-service", problem_path: "PROBLEM_STATEMENT.md", status: "done", stage: "done", attempt: 1, pushed: true, usage: usage(98000, 3600, 640, 5), updated_at: t(15) },
     { id: "RUN-005", request: "Add CSV export to the invoices table", project: "billing", status: "queued", stage: "queued", attempt: 0, usage: usage(0, 0, 0, 0), updated_at: t(2) },
     { id: "RUN-004", request: "Add rate limiting to the public API", project: "public-api", status: "running", stage: "implement", attempt: 2, usage: usage(61000, 2400, 410, 4), updated_at: t(1) },
     { id: "RUN-003", request: "Support idempotency keys on POST endpoints", project: "public-api", status: "running", stage: "review", attempt: 1, usage: usage(84000, 3100, 520, 5), updated_at: t(3) },
