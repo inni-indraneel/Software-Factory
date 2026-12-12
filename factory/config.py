@@ -47,7 +47,9 @@ class Config:
     llm_base_url: str = "https://tokens.therixai.com/v1"
     llm_model: str = "qwen3-coder-next"
     llm_token: str | None = None
-    model_mode: str = "ollama"  # starting choice: "ollama" (model above) or "therixai"
+    # Free hosted model through opencode's own provider (OpenCode Zen); no token needed.
+    free_model: str = "opencode/deepseek-v4.1-flash-free"
+    model_mode: str = "ollama"  # starting choice: "ollama", "opencode" (free_model) or "therixai"
 
     def remote_model(self) -> str:
         return f"therixai/{self.llm_model}"
