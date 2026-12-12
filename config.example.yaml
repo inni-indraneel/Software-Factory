@@ -25,3 +25,10 @@ step_timeout_s: 900
 
 # Standards the reviewer checks against.
 # standards_path: factory/standards.md
+
+# Factory Floor: the organisers' live screen. The organisers give the server address and
+# team token on the day. Put the token in the FACTORY_FLOOR_TOKEN environment variable,
+# not in this file. Reporting is off until floor_url and a token are both set.
+# floor_url: http://SERVER:8787/v1/events
+# floor_heartbeat_s: 60
+# floor_timeout_s: 5

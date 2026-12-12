@@ -9,17 +9,27 @@ from . import gates as G
 from . import prompts, repo
 from .agents import AgentResult, AgentRunner
 from .config import Config
+from .floor import NOW as _NOW
+from .floor import NullReporter
 from .projects import ProjectStore
 from .store import Recorder, Run, RunStore, now_iso
 
 
 class Pipeline:
     def __init__(self, store: RunStore, config: Config, runner: AgentRunner,
-                 projects: ProjectStore | None = None):
+                 projects: ProjectStore | None = None, reporter: NullReporter | None = None):
         self.store = store
         self.config = config
         self.runner = runner
         self.projects = projects
+        self.reporter = reporter or NullReporter()
+
+    def _report(self, method: str, *args) -> None:
+        """Tell Factory Floor. A reporting problem must never break a run."""
+        try:
+            getattr(self.reporter, method)(*args)
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     # -- helpers ---------------------------------------------------------------
 
@@ -27,12 +37,18 @@ class Pipeline:
         run.status, run.stage = "running", stage
         self.store.save(run)
         rec.event("stage", stage=stage, attempt=run.attempt)
+        note = f"Attempt {run.attempt}: " if run.attempt > 1 and stage == "implement" else ""
+        self._report("stage", run, stage, note + f"{_NOW.get(stage, stage)} ({run.id})")
 
     def _agent(self, run: Run, rec: Recorder, role: str, prompt: str, workdir: Path,
                session_id: str | None = None) -> AgentResult:
         rec.event("agent_start", role=role, attempt=run.attempt, prompt_chars=len(prompt),
                   followup=bool(session_id))
-        result = self.runner.run(role, prompt, workdir, session_id=session_id)
+        self._report("agent", True)
+        try:
+            result = self.runner.run(role, prompt, workdir, session_id=session_id)
+        finally:
+            self._report("agent", False)
         usage = run.usage
         usage["agent_calls"] += 1
         usage["tokens_in"] += result.tokens_in
@@ -81,6 +97,7 @@ class Pipeline:
         rec = Recorder(self.store, run.id)
         cfg = self.config
         rec.event("run_start", request=run.request, repo=run.repo, model=cfg.model)
+        self._report("run_started", run)
         try:
             self._stage(run, rec, "understand")
             project = self._project(run)
@@ -130,6 +147,7 @@ class Pipeline:
 
                 self._stage(run, rec, "gates")
                 results = self._gates(run, work)
+                self._report("tests", next((g.detail for g in results if g.name == "tests"), ""))
                 run.gates = [g.to_dict() for g in results]
                 self.store.save(run)
                 rec.event("gates", attempt=attempt, gates=run.gates)
@@ -160,6 +178,7 @@ class Pipeline:
 
                 # The reviewer may have touched files; the tests must still pass.
                 recheck = G.command_gate("tests", run.test_command, work, cfg.test_timeout_s)
+                self._report("tests", recheck.detail)
                 if not recheck.passed:
                     feedback = f"[tests after review] {recheck.detail}"
                     rec.event("attempt_failed", attempt=attempt, reason="tests after review")
@@ -188,6 +207,7 @@ class Pipeline:
             run.finished_at = now_iso()
             self.store.save(run)
             write_report(self.store, run)
+            self._report("run_finished", run)
         return run
 
 

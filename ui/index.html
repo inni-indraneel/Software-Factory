@@ -54,6 +54,8 @@
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .meter { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .meter.ok { color: #1d7a45; border-color: #bfe5cf; background: #f1fbf5; }
+  .meter.bad { color: var(--blocked); border-color: #f3c2c4; background: #fff5f5; }
   .banner { font-size: 12px; color: #8a5a00; background: #fff6e0; border: 1px solid #f3dca3; border-radius: 8px; padding: 4px 10px; }
 
   .board { flex: 1; display: flex; gap: 12px; padding: 4px 16px 16px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 0; }
@@ -144,6 +146,7 @@
     <div class="title">▤ <span id="view-title">All runs</span> <span style="color:var(--muted);font-weight:400" id="board-count"></span></div>
     <span class="banner" id="demo-banner" hidden>Demo data: start <code>factory serve</code> for live runs</span>
     <div class="spacer"></div>
+    <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
     <span class="meter" id="meter"></span>
     <button class="btn primary" id="new-run-btn">+ New run</button>
   </div>
@@ -339,6 +342,21 @@ async function load() {
     if (r1.ok && r2.ok) { runs = await r1.json(); projects = await r2.json(); render(); }
   } catch (e) { /* server restarting; try again next tick */ }
 }
+async function loadFloor() {
+  if (!LIVE) return;
+  const el = document.getElementById("floor");
+  try {
+    const f = (await (await fetch("/api/health")).json()).floor || {};
+    el.hidden = false;
+    if (!f.enabled) { el.className = "meter"; el.textContent = "Floor: off"; return; }
+    const last = f.last || {};
+    const ok = last.code === 202;
+    el.className = "meter " + (last.type ? (ok ? "ok" : "bad") : "");
+    el.textContent = !last.type ? "Floor: waiting for first run"
+      : `Floor: ${ok ? "✓" : "✗"} ${last.type} ${last.code ?? ""}`.trim() + (f.status ? ` · ${f.status}` : "");
+    el.title = last.detail ? `Last reply: ${last.detail}` : `Last report at ${last.at || "-"}`;
+  } catch (e) { /* server restarting */ }
+}
 async function errorText(res, fallback) {
   const err = await res.json().catch(() => ({}));
   if (typeof err.detail === "string") return err.detail;
@@ -430,7 +448,7 @@ document.getElementById("project-form").onsubmit = async e => {
   } finally { save.disabled = false; save.textContent = "Check access and save"; }
 };
 
-if (LIVE) { load(); setInterval(load, 3000); }
+if (LIVE) { load(); setInterval(load, 3000); loadFloor(); setInterval(loadFloor, 10000); }
 else {
   document.getElementById("demo-banner").hidden = false;
   const t = m => new Date(Date.now() - m * 60000).toISOString();

@@ -109,6 +109,14 @@ class RunStore:
         runs = [self.load(p.name) for p in sorted(self.root.glob("RUN-*"))]
         return sorted((r for r in runs if r), key=lambda r: r.created_at, reverse=True)
 
+    def usage_totals(self) -> dict:
+        """Running totals over every run in this store (what Factory Floor wants)."""
+        totals = {"agent_calls": 0, "tokens_in": 0, "tokens_out": 0, "agent_seconds": 0.0}
+        for run in self.list():
+            for key in totals:
+                totals[key] += run.usage.get(key, 0)
+        return totals
+
     def events(self, run_id: str, limit: int = 500) -> list[dict]:
         path = self.run_dir(run_id) / "events.jsonl"
         if not path.exists():

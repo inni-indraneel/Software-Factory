@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from . import repo
 from .agents import AgentRunner, OpencodeRunner
 from .config import Config
+from .floor import create_reporter
 from .pipeline import Pipeline
 from .projects import ProjectStore, validate_git_url
 from .store import RunStore
@@ -42,15 +43,17 @@ def create_app(config: Config, runner: AgentRunner | None = None,
                start_worker: bool = True) -> FastAPI:
     store = RunStore(config.runs_dir)
     projects = ProjectStore(config.runs_dir)
-    pipeline = Pipeline(store, config, runner or OpencodeRunner(config), projects)
+    reporter = create_reporter(config, store.usage_totals)
+    pipeline = Pipeline(store, config, runner or OpencodeRunner(config), projects, reporter)
     worker = Worker(store, pipeline)
     worker.recover()
     if start_worker:
         worker.start()
+        reporter.start()
 
     app = FastAPI(title="Software Factory")
     app.state.store, app.state.worker, app.state.config = store, worker, config
-    app.state.projects = projects
+    app.state.projects, app.state.reporter = projects, reporter
 
     @app.get("/")
     def index() -> FileResponse:
@@ -58,7 +61,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"ok": True, "model": config.model}
+        return {"ok": True, "model": config.model, "floor": reporter.status()}
 
     @app.get("/api/runs")
     def list_runs() -> list[dict]:

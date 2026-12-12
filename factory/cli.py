@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .agents import OpencodeRunner
 from .config import load_config
+from .floor import FloorReporter, check_event, create_reporter
 from .pipeline import Pipeline
 from .repo import is_git_repo
 from .store import RunStore
@@ -28,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("request", help="The feature request")
 
     sub.add_parser("status", help="List runs")
+    sub.add_parser("floor-check", help="Check the Factory Floor URL and team token")
 
     args = parser.parse_args(argv)
     config = load_config(args.config)
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     store = RunStore(config.runs_dir)
+    if args.cmd == "floor-check":
+        return floor_check(config, store)
     if args.cmd == "status":
         for r in store.list():
             u = r.usage
@@ -53,10 +57,28 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     r = store.create(args.request, str(Path(args.repo).expanduser()), args.project)
     print(f"{r.id} started on branch {r.branch}")
-    r = Pipeline(store, config, OpencodeRunner(config)).execute(r)
+    reporter = create_reporter(config, store.usage_totals)
+    reporter.done_in_background = False
+    reporter.start()
+    r = Pipeline(store, config, OpencodeRunner(config), reporter=reporter).execute(r)
+    reporter.stop()
     print(f"{r.id} {r.status}" + (f": {r.error}" if r.error else ""))
     print(f"Report: {store.run_dir(r.id) / 'report.md'}")
     return 0 if r.status == "done" else 1
+
+
+def floor_check(config, store: RunStore) -> int:
+    reporter = create_reporter(config, store.usage_totals)
+    if not isinstance(reporter, FloorReporter):
+        print("Factory Floor reporting is off: set floor_url in config.yaml and the "
+              "FACTORY_FLOOR_TOKEN environment variable.", file=sys.stderr)
+        return 2
+    code = reporter.send(check_event(), force=True)
+    last = reporter.last
+    print(f"POST {config.floor_url} -> {code if code is not None else 'no response'}")
+    if last.get("detail"):
+        print(last["detail"])
+    return 0 if code == 202 else 1
 
 
 if __name__ == "__main__":
