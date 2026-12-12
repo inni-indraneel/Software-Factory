@@ -17,6 +17,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
+from . import __version__
 from .store import Run, now_iso
 
 # Our stage names, in order (the guide allows 1-20 names of up to 30 characters).
@@ -126,6 +127,9 @@ class FloorReporter(NullReporter):
                 body = json.dumps(event).encode()
             req = urllib.request.Request(self.url, data=body, method="POST", headers={
                 "Authorization": f"Bearer {self._token}", "Content-Type": "application/json",
+                # The Floor server sits behind Cloudflare, which rejects Python's default
+                # "Python-urllib" agent with error 1010. Identify ourselves honestly instead.
+                "User-Agent": f"software-factory/{__version__}",
             })
             with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
                 code = resp.status

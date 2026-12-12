@@ -85,6 +85,14 @@ def apply_env(config: Config) -> Config:
     config.llm_base_url = (os.environ.get("THERIXAI_BASE_URL") or env.get("llm_base_url")
                            or config.llm_base_url)
     config.llm_model = os.environ.get("THERIXAI_MODEL") or env.get("llm_model") or config.llm_model
+    # Factory Floor: the organisers' file spells the keys "factoor_floor_*"; accept both.
+    def floor(name: str) -> str | None:
+        return env.get(f"factory_floor_{name}") or env.get(f"factoor_floor_{name}")
+
+    # Order: environment variable, then config.yaml, then the env file.
+    config.floor_token = config.floor_token or floor("token")  # FACTORY_FLOOR_TOKEN wins later
+    config.floor_url = (os.environ.get("FACTORY_FLOOR_URL") or config.floor_url
+                        or floor("endpoint"))
     return config
 
 

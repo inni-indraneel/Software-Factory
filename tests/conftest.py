@@ -35,6 +35,7 @@ def target_repo(tmp_path: Path) -> Path:
 def config(tmp_path: Path) -> Config:
     return Config(
         runs_dir=str(tmp_path / "runs"),
+        env_file=str(tmp_path / "no-env-file"),  # tests must never read the real .env.txt
         max_attempts=2,
         test_command=f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider",
     )
@@ -89,3 +90,13 @@ def implement_nothing(workdir, prompt, n):
 
 def review_pass(workdir, prompt, n):
     return '```json\n{"verdict": "pass", "issues": []}\n```'
+
+
+@pytest.fixture(autouse=True)
+def isolate_from_real_env(tmp_path_factory, monkeypatch):
+    """Run every test in a scratch directory so a relative ".env.txt" is never the real one,
+    and never inherits real tokens from the shell."""
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+    for var in ("FACTORY_FLOOR_TOKEN", "FACTORY_FLOOR_URL", "THERIXAI_API_KEY",
+                "THERIXAI_BASE_URL", "THERIXAI_MODEL"):
+        monkeypatch.delenv(var, raising=False)
