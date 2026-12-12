@@ -2,7 +2,7 @@
 
 A team of AI agents that takes a feature request on a git repository, then plans it, writes tests, builds it, checks it and commits it to a branch, with no human in the loop. Built for the AIFwd Buildathon.
 
-Agents run through [opencode](https://opencode.ai) (`opencode run`) against a local model served by Ollama. Only one agent talks to the model at a time.
+Agents run through [opencode](https://opencode.ai) (`opencode run`). The model is picked on the board's Model toggle: local Ollama, OpenCode free, OpenRouter or TherixAI (see [Models and opencode setup](#models-and-opencode-setup)). Only one agent talks to the model at a time.
 
 ## How a run works
 
@@ -47,9 +47,15 @@ Settings: `e2e: auto` (default, UI projects only) | `on` | `off`, `e2e_timeout_s
 
 ## Run it
 
+Needs Python 3.11 or newer, git, Node.js (for JavaScript projects and the browser stage) and opencode (next section). If your system Python is older, [uv](https://docs.astral.sh/uv/) fetches one for the project:
+
 ```bash
-python -m venv .venv && .venv/bin/pip install -e '.[dev]'
-cp config.example.yaml config.yaml   # set opencode_bin, model, test_command
+uv venv --python 3.12 .venv && uv pip install -e '.[dev]'
+# or, with Python 3.11+ already installed:
+# python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+
+cp config.example.yaml config.yaml   # optional: model choices, test command, timeouts
+cp .env.example .env.txt             # optional: model keys and the Factory Floor token
 .venv/bin/factory serve              # board at http://127.0.0.1:8800
 ```
 
@@ -60,6 +66,38 @@ Or run one request in the foreground:
 ```
 
 `factory status` lists runs. Each run keeps `runs/RUN-NNN/run.json` (state), `events.jsonl` (every stage, agent call, token count and gate result) and `report.md`.
+
+## Models and opencode setup
+
+Every agent is one `opencode run` call, started in the run's own workspace. Install opencode once:
+
+```bash
+curl -fsSL https://opencode.ai/install | bash   # or: npm install -g opencode-ai
+opencode --version
+```
+
+The factory uses its own opencode config (`factory/opencode.ollama.json` plus a generated `runs/opencode.runtime.json`), so your personal opencode settings do not change how agents behave. Keys are passed to opencode as environment variables and never written to that file.
+
+Pick the model on the board's **Model** toggle. The choice applies from the next agent call and is remembered in `runs/settings.json`. `model_mode` in `config.yaml` sets the choice for a fresh `runs/` folder.
+
+| Toggle | Model | What it needs |
+|---|---|---|
+| **Ollama** | `model` in `config.yaml` (default `ollama/qwen3.5:9b`) | Ollama running locally with that model pulled (`ollama pull qwen3.5:9b`) |
+| **OpenCode free** | `free_model` in `config.yaml` (default `opencode/deepseek-v4.1-flash-free`) | Nothing for the free models. `opencode models opencode` lists them. They have a usage limit: when it is reached, calls hang or fail with "Free usage limit reached" |
+| **OpenRouter** | `openrouter_model` in `.env.txt`, e.g. `meta/muse-ember-1.1:free` | `openrouter_apikey` in `.env.txt` (or `OPENROUTER_API_KEY`). Free models end in `:free` and can be rate-limited upstream (HTTP 429): try another one |
+| **TherixAI** | `llm_model` in `.env.txt` (default `qwen3-coder-next`) | `llm_token` in `.env.txt` (or `THERIXAI_API_KEY`) |
+
+The OpenRouter and TherixAI buttons are greyed out until their key and model are set; restart the factory after editing `.env.txt`. Each key reaches only the agent calls that use it, and keys are redacted from agent logs.
+
+`.env.example` lists every key. Copy it to `.env.txt` (the default `env_file`; set `env_file:` in `config.yaml` to use another name such as `.env`). Keep comments on their own lines: text after a value becomes part of the value.
+
+Check a model before a long run, from any folder:
+
+```bash
+opencode run -m openrouter/meta/muse-ember-1.1:free "Reply with exactly: ok"
+```
+
+If agents seem to work but every attempt fails with "The agents made no changes", check that they edited the run's workspace (`runs/RUN-NNN/workspace`): a run shows an `outside-workspace` warning when an agent changes files in the factory's own folder.
 
 ## Projects (build from a git repo)
 
@@ -105,8 +143,8 @@ Every message carries the running token totals per model (no `cost_usd` for a lo
 On the day:
 
 ```bash
-export FACTORY_FLOOR_TOKEN=...        # the team token from the organisers; keep it secret
-# in config.yaml:  floor_url: http://SERVER:8787/v1/events
+# in .env.txt:  factory_floor_token=ft_...  and  factory_floor_endpoint=http://SERVER:8787/v1/events
+# (or: export FACTORY_FLOOR_TOKEN=...; floor_url in config.yaml)
 .venv/bin/factory floor-check         # sends the stages, expects "-> 202"
 .venv/bin/factory serve
 ```

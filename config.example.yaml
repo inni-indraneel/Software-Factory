@@ -1,4 +1,8 @@
 # Copy to config.yaml (gitignored) and adjust. Every key is optional.
+# Keys and tokens go in the env file (see .env.example), not here.
+
+# The env file with model keys and the Factory Floor token. Default .env.txt.
+# env_file: .env
 
 # Model in opencode's provider/model form.
 model: ollama/qwen3.5:9b
@@ -6,12 +10,20 @@ model: ollama/qwen3.5:9b
 # Free hosted model through opencode's own provider (no token needed).
 # See `opencode models` for others, e.g. opencode/big-pickle.
 # free_model: opencode/deepseek-v4.1-flash-free
+# Any model opencode can reach works here too. With an OpenRouter login saved in opencode
+# (`opencode auth login`, pick OpenRouter), no key is needed in the env file:
+# free_model: openrouter/meta/muse-ember-1.1:free
 # OpenCode API key: put `opencode_apikey=...` in .env.txt (or set OPENCODE_API_KEY). It is
 # passed only to calls that use the opencode/ model and is redacted from logs. A key
 # does not lift the free model's usage limit: when it is reached opencode retries silently.
 
-# Starting choice on the board's Model toggle: ollama (model above),
-# opencode (free_model) or therixai (llm_model from the env file).
+# OpenRouter and TherixAI are set up in the env file: openrouter_apikey + openrouter_model,
+# and llm_token + llm_model. Their models can also be set here; the env file wins.
+# openrouter_model: meta/muse-ember-1.1:free
+# llm_model: qwen3-coder-next
+
+# Starting choice on the board's Model toggle, used until the board saves a choice in
+# runs/settings.json: ollama (model above), opencode (free_model), openrouter or therixai.
 # model_mode: ollama
 
 # opencode binary and the opencode config that points it at Ollama.
@@ -24,8 +36,9 @@ runs_dir: runs
 # How many implement -> gates -> review rounds before a run fails.
 max_attempts: 3
 
-# Seconds one agent call may take.
+# Seconds one agent call may take, and one test or lint command.
 step_timeout_s: 3600
+# test_timeout_s: 600
 
 # Test command for the target repo. Leave unset to auto-detect
 # (pytest, npm test, go test, cargo test, make test).
@@ -37,9 +50,18 @@ step_timeout_s: 3600
 # Standards the reviewer checks against.
 # standards_path: factory/standards.md
 
+# Browser tests (Playwright) after the gates. auto: only for projects with a UI or a
+# Playwright setup; on: always; off: never. Needs Chrome, Chromium or Edge installed (or
+# e2e_browser_path); the factory never downloads a browser.
+# e2e: auto
+# e2e_timeout_s: 600
+# e2e_command: npx playwright test --reporter=line
+# e2e_browser_path: /usr/bin/chromium
+
 # Factory Floor: the organisers' live screen. The organisers give the server address and
-# team token on the day. Put the token in the FACTORY_FLOOR_TOKEN environment variable,
-# not in this file. Reporting is off until floor_url and a token are both set.
+# team token on the day. Put both in the env file (factory_floor_token and
+# factory_floor_endpoint) or the FACTORY_FLOOR_TOKEN environment variable, not the token in
+# this file. Reporting is off until a URL and a token are both set.
 # floor_url: http://SERVER:8787/v1/events
 # floor_heartbeat_s: 60
 # floor_timeout_s: 5
