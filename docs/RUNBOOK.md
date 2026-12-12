@@ -25,6 +25,9 @@ Scripts decide whether work passes. Agents only write code and plans.
 
 ## 2. One-time setup
 
+After cloning, run `bin/setup` first: it points `city.toml` at the checkout (Gas City needs
+absolute paths) and lists any missing tools. Then work through the items below that it flags.
+
 ### 2.1 Tools
 
 | Tool | Version | Ubuntu install (no Homebrew) | macOS |
@@ -126,7 +129,7 @@ workspace as a Gas City rig and starts the `factory-build` formula. From here no
 | One run in the terminal | `bin/factory status <run_id>` |
 | List runs | `bin/factory list` |
 | Gas City internals: workflow beads, sessions | http://127.0.0.1:8372 |
-| Watch an agent work live | `tmux ls`, then `tmux attach -t <session>` (detach with Ctrl+B, D) |
+| Watch an agent work live | `gc session list`, then `gc session peek <id>` (agents run over opencode ACP, not tmux) |
 | Stage reports as they are written | `runs/<run_id>/work/.factory/reports/log.md` |
 | Token usage and cost | `gc costs` and `opencode stats` |
 
@@ -202,7 +205,9 @@ gc rig remove factory-<run_id>    # unregister its rig, if it was started
 | Profile: everything baseline failure | A toolchain is missing on the machine; install it and run the dry run again |
 | Gate 3 fails with "No test files were added" | Expected for a change without tests; the agent gets this as feedback |
 | Gate 3 fails with "new tests pass on the old code" | The agent's tests do not test the change; it gets this as feedback |
-| Run stuck in one stage | `tmux attach` to the agent's session; check http://127.0.0.1:8372 |
+| Run stuck in one stage | `gc session list`; check http://127.0.0.1:8372. Agent sessions may restart a few times while opencode first installs its plugin in a new workspace |
+| Free model: "Free usage limit reached" | `gc suspend`, switch the model in `opencode.factory.jsonc`, `gc resume`: the run continues from its open step |
+| Removing a run leaves an agent running | `gc session list`, then `gc session close <id>` |
 | `gc status` shows "unknown (partial status)" | Normal in the first minutes after start |
 | Agent waits for permission | `OPENCODE_CONFIG` not applied: check `gc config show` lists it under `[providers.opencode.env]` |
 

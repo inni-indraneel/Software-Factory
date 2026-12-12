@@ -20,7 +20,7 @@ request; it plans, implements under script gates, reviews, and reports on a bran
 
 ## Use
 
-Full setup and run steps: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+After cloning, run `bin/setup` once (fixes machine paths, checks tools). Full setup and run steps: [docs/RUNBOOK.md](docs/RUNBOOK.md). Design: [docs/design/](docs/design/).
 
 ```bash
 bin/factory profile PATH                         # analyze a project, no model needed

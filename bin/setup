@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# One-time setup after cloning the factory on a new machine.
+# - Points city.toml at this checkout (Gas City needs absolute paths).
+# - Checks the tools the factory needs and prints what is missing.
+# Safe to run again.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+echo "Factory root: $ROOT"
+
+# 1. Absolute paths in city.toml -> this checkout.
+python3 - "$ROOT" <<'EOF'
+import re, sys
+from pathlib import Path
+root = sys.argv[1]
+p = Path("city.toml"); t = p.read_text()
+new = re.sub(r'"[^"]*?/(opencode\.factory\.jsonc|packs/factory-roles)"', lambda m: f'"{root}/{m.group(1)}"', t)
+if new != t:
+    p.write_text(new); print("city.toml: paths updated")
+else:
+    print("city.toml: paths already correct")
+EOF
+
+# 2. Scripts executable.
+chmod +x bin/* scripts/checks/*.sh scripts/factory/*.py
+
+# 3. Tools.
+missing=0
+check() { # name, min-hint
+  if command -v "$1" >/dev/null 2>&1; then
+    printf '  ok       %-9s %s\n' "$1" "$( { "$1" --version 2>/dev/null || "$1" -V 2>/dev/null || "$1" version 2>/dev/null; } | head -1)"
+  else
+    printf '  MISSING  %-9s %s\n' "$1" "$2"; missing=1
+  fi
+}
+echo "Tools:"
+check gc       "Gas City 1.5.x (brew install gascity, or release binary)"
+check bd       "beads >= 1.4.0, < 1.5.0"
+check dolt     ">= 2.6.0"
+check tmux     "any"
+check jq       "any"
+check git      "any"
+check python3  "3.10+ with venv"
+check opencode "1.19.x (npm install -g opencode-ai@1.19.6)"
+python3 -m venv --help >/dev/null 2>&1 || { echo "  MISSING  python3-venv (Ubuntu: sudo apt install python3.10-venv)"; missing=1; }
+
+# 4. Identity and model.
+[ -n "$(dolt config --global --get user.name 2>/dev/null)" ] || { echo "  TODO     dolt identity: dolt config --global --add user.name ... / user.email ..."; missing=1; }
+git config --global beads.role >/dev/null 2>&1 || echo "  TODO     git config --global beads.role maintainer"
+echo "Model: $(grep -o '"model": *"[^"]*"' opencode.factory.jsonc)  (log in with: opencode auth login, if the model needs a key)"
+
+echo
+if [ $missing -eq 0 ]; then
+  echo "Ready. Next: gc start && gc doctor, then bin/factory run PATH \"request\" (see docs/RUNBOOK.md)"
+else
+  echo "Install the missing items above, then run bin/setup again."
+fi
