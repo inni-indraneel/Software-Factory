@@ -137,3 +137,23 @@ def test_agent_start_records_the_model(config, target_repo):
     run = Pipeline(store, config, runner).execute(store.create("Add mul", str(target_repo)))
     starts = [e for e in store.events(run.id) if e["type"] == "agent_start"]
     assert starts and all(e["model"] == "therixai/m-remote" for e in starts)
+
+
+def test_opencode_free_mode_needs_no_token(config):
+    no_token = Config(runs_dir=config.runs_dir, env_file="nope.env")
+    s = RuntimeSettings(no_token)
+    s.set_mode("opencode")
+    assert s.current_model() == no_token.free_model
+    assert s.current_model().startswith("opencode/")
+    assert s.public()["models"]["opencode"] == no_token.free_model
+    assert RuntimeSettings(no_token).mode == "opencode"  # survives a restart
+
+    starts_free = Config(runs_dir=str(config.runs_dir) + "-free", env_file="nope.env",
+                         model_mode="opencode")
+    assert RuntimeSettings(starts_free).current_model() == starts_free.free_model
+
+
+def test_opencode_free_agents_never_see_the_remote_key(remote_config):
+    runner = OpencodeRunner(remote_config)
+    env = runner.env_for(remote_config.free_model)
+    assert REMOTE_KEY_ENV not in env

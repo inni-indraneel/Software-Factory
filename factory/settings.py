@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Config
 
-MODES = ("ollama", "therixai")
+MODES = ("ollama", "opencode", "therixai")
 
 
 class RuntimeSettings:
@@ -49,13 +49,17 @@ class RuntimeSettings:
             self.path.write_text(json.dumps({"model_mode": mode}, indent=2))
 
     def current_model(self) -> str:
-        return self.config.remote_model() if self._mode == "therixai" else self.config.model
+        if self._mode == "therixai":
+            return self.config.remote_model()
+        if self._mode == "opencode":
+            return self.config.free_model
+        return self.config.model
 
     def public(self) -> dict:
         return {
             "model_mode": self._mode,
             "current_model": self.current_model(),
-            "models": {"ollama": self.config.model,
+            "models": {"ollama": self.config.model, "opencode": self.config.free_model,
                        "therixai": self.config.remote_model() if self.remote_ready() else None},
             "therixai_ready": self.remote_ready(),
             "therixai_base_url": self.config.llm_base_url,

@@ -184,6 +184,7 @@
     <div class="toggle" id="model-toggle" title="Which model the agents use">
       <span class="lbl">Model</span>
       <button type="button" data-mode="ollama">Ollama</button>
+      <button type="button" data-mode="opencode">OpenCode free</button>
       <button type="button" data-mode="therixai">TherixAI</button>
     </div>
     <span class="meter" id="floor" title="Reporting to the organisers' Factory Floor screen" hidden></span>
@@ -502,8 +503,9 @@ function pageSettings() {
   return `<p>Settings live in <code class="k">config.yaml</code> in the factory folder. Edit it, then restart <code class="k">factory serve</code>. Restarting stops any run in progress, so wait for the board to be idle.</p>
     <table class="t">
       <tr><th>Setting</th><th>Now</th><th>What it does</th></tr>
-      <tr><td>Model toggle</td><td>${settings ? `<b>${settings.model_mode === "therixai" ? "TherixAI" : "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
+      <tr><td>Model toggle</td><td>${settings ? `<b>${({ therixai: "TherixAI", opencode: "OpenCode free" })[settings.model_mode] || "Ollama"}</b> · ${esc(settings.current_model)}` : esc(model)}</td><td>Switch with the Model toggle in the top bar. It applies from the next agent call and is remembered across restarts.</td></tr>
       <tr><td><code class="k">model</code></td><td>${esc((settings && settings.models.ollama) || "-")}</td><td>The local Ollama model, in opencode's provider/model form.</td></tr>
+      <tr><td><code class="k">free_model</code></td><td>${esc((settings && settings.models.opencode) || "-")}</td><td>A free hosted model through opencode's own provider (OpenCode Zen). No token needed. Other choices: <code class="k">opencode models</code>.</td></tr>
       <tr><td>TherixAI</td><td>${settings ? (settings.therixai_ready ? esc(settings.models.therixai) : "no token") : "-"}</td><td>Read from <code class="k">.env.txt</code> (<code class="k">llm_token</code>, <code class="k">llm_base_URL</code>, <code class="k">llm_model</code>). The token is only given to agent calls that use TherixAI.</td></tr>
       <tr><td><code class="k">max_attempts</code></td><td>-</td><td>Implement → gates → review rounds before a run fails (default 3).</td></tr>
       <tr><td><code class="k">step_timeout_s</code></td><td>-</td><td>Seconds one agent call may take (default 1800, 30 minutes).</td></tr>
@@ -517,7 +519,7 @@ function pageSettings() {
 
 function modelLabel(m) {
   if (!m) return "";
-  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : "";
+  const where = m.startsWith("therixai/") ? "TherixAI" : m.startsWith("ollama/") ? "Ollama, local" : m.startsWith("opencode/") ? "OpenCode free" : "";
   return `<b>${esc(m.split("/").slice(1).join("/") || m)}</b>${where ? ` <span class="pill">${where}</span>` : ""}`;
 }
 function modelInfo(r, events) {
@@ -557,6 +559,7 @@ async function renderDrawer() {
       ${r.kind === "change" ? `<dt>Type</dt><dd>Change request</dd>` : ""}
       ${r.project_id && (r.base_branch || r.base) ? `<dt>Builds on</dt><dd>${esc(r.base_branch || (r.base === "latest" ? "latest shipped work (resolved when it starts)" : r.base))}</dd>` : ""}
       <dt>Branch</dt><dd>${esc(r.branch)}${r.commit ? " @ " + esc(r.commit.slice(0, 10)) : ""}${r.pushed ? " · pushed to the repo" : r.project_id && r.status === "done" ? " · not pushed" : ""}</dd>
+      <dt>Path</dt><dd>${r.workspace ? `<code style="word-break:break-all">${esc(r.workspace)}</code> <button type="button" data-copy="${esc(r.workspace)}" style="font-size:11px;padding:1px 6px;cursor:pointer">Copy</button>` : "-"}</dd>
       <dt>Test command</dt><dd>${esc(r.test_command || "-")}</dd>
       <dt>Usage</dt><dd>${u.agent_calls} agent calls · ${fmt(u.tokens_in)} in / ${fmt(u.tokens_out)} out · ${u.agent_seconds}s</dd>
       <dt>Model</dt><dd>${modelInfo(r, events)}</dd>
@@ -593,6 +596,7 @@ function renderToggle() {
     b.disabled = mode === "therixai" && !settings.therixai_ready;
     b.title = mode === "therixai"
       ? (settings.therixai_ready ? `${settings.models.therixai} via ${settings.therixai_base_url}` : "No TherixAI token: add llm_token to .env.txt and restart the factory")
+      : mode === "opencode" ? `${settings.models.opencode}, free through opencode`
       : `${settings.models.ollama} on this machine`;
   });
   box.title = `Agents use ${settings.current_model}. A switch applies from the next agent call.`;
@@ -640,6 +644,11 @@ async function startProjectRun(id, request, base) {
 document.addEventListener("click", async e => {
   const modeBtn = e.target.closest("#model-toggle button[data-mode]");
   if (modeBtn) { setModelMode(modeBtn.dataset.mode); return; }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    navigator.clipboard.writeText(copy.dataset.copy).then(() => { copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1200); });
+    return;
+  }
   const rail = e.target.closest(".rail-item[data-page]");
   if (rail) { showPage(rail.dataset.page); return; }
   if (e.target.closest("a[data-open]")) e.preventDefault();

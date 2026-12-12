@@ -3,6 +3,14 @@
 # Model in opencode's provider/model form.
 model: ollama/qwen3.5:9b
 
+# Free hosted model through opencode's own provider (no token needed).
+# See `opencode models` for others, e.g. opencode/big-pickle.
+# free_model: opencode/deepseek-v4.1-flash-free
+
+# Starting choice on the board's Model toggle: ollama (model above),
+# opencode (free_model) or therixai (llm_model from the env file).
+# model_mode: ollama
+
 # opencode binary and the opencode config that points it at Ollama.
 opencode_bin: opencode
 # opencode_config: factory/opencode.ollama.json
