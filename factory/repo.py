@@ -32,6 +32,14 @@ def is_git_repo(path: Path) -> bool:
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
+def status_entries(path: Path) -> set[str]:
+    """`git status --porcelain` lines for a repo (empty if it isn't one). Used to notice an
+    agent changing files outside its workspace."""
+    if not is_git_repo(path):
+        return set()
+    return set(git(["status", "--porcelain"], path, check=False).stdout.splitlines())
+
+
 def create_worktree(repo: Path, dest: Path, branch: str) -> Path:
     """Check out a new branch from the repo's HEAD into dest. The repo itself is untouched."""
     if not is_git_repo(repo):
