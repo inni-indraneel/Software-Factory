@@ -29,6 +29,9 @@ class Run:
     title: str = ""
     problem_path: str | None = None
     pushed: bool = False
+    failed_at: str | None = None  # the stage a failed run stopped in (stage itself becomes "failed")
+    resume_pending: bool = False  # set by the API; the worker resumes instead of starting over
+    resumes: int = 0  # how many times this run has been resumed
     status: str = "queued"
     stage: str = "queued"
     attempt: int = 0

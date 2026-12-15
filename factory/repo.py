@@ -65,8 +65,16 @@ def repo_map(workdir: Path, max_files: int = 300, readme_lines: int = 60) -> str
     return "\n".join(lines)
 
 
-NPM_TEST = ("([ -d node_modules ] || npm install --no-audit --no-fund --silent) "
-            "&& npm test --silent")
+# Never `--silent` on the test run: npm exports npm_config_loglevel=silent to the script, and
+# pnpm/yarn honour it, so a workspace's `pnpm -r test` printed nothing and the implementer only
+# ever heard "exited 1". Installs show errors only (`--loglevel=error`), not progress.
+#
+# Install every time, not only when the root node_modules is missing: a pnpm workspace keeps one
+# per package (RUN-011's apps/web had none while the root did, so `vitest: command not found`),
+# and agents add dependencies as they go. When nothing changed it takes a second or two.
+NPM_TEST = "npm install --no-audit --no-fund --loglevel=error && npm test"
+PNPM_TEST = "pnpm install --loglevel=error && pnpm test"
+YARN_TEST = "yarn install --silent && yarn test"
 NPM_DEFAULT_TEST = "no test specified"  # what `npm init` puts in package.json
 SKIP_DIRS = {"node_modules", "venv", "env", "dist", "build", "coverage", "target", "vendor",
              "docs", "site-packages", "__pycache__", "htmlcov"}
@@ -81,10 +89,20 @@ def _has_node_tests(folder: Path) -> bool:
     return bool(test) and NPM_DEFAULT_TEST not in test
 
 
+def _node_test_command(folder: Path) -> str:
+    """Install and test with the package manager the project uses (its lockfile says which): a
+    pnpm workspace cannot be installed with npm because of its `workspace:` dependencies."""
+    if (folder / "pnpm-lock.yaml").exists() or (folder / "pnpm-workspace.yaml").exists():
+        return PNPM_TEST
+    if (folder / "yarn.lock").exists():
+        return YARN_TEST
+    return NPM_TEST
+
+
 def _detect_in(folder: Path) -> str | None:
     """How to run the tests of the project that lives in `folder`."""
     if _has_node_tests(folder):
-        return NPM_TEST
+        return _node_test_command(folder)
     if (folder / "go.mod").exists():
         return "go test ./..."
     if (folder / "Cargo.toml").exists():

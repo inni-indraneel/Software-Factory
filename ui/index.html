@@ -89,6 +89,7 @@
   .card .foot .spacer { flex: 1; }
   .who { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex-shrink: 0; }
   .reason { color: var(--blocked); font-size: 12px; margin-top: 8px; }
+  .btn.resume { margin-top: 8px; padding: 3px 10px; font-size: 12px; }
 
   /* Pages (Inbox, Agents, Gates, Auto, Help, Settings) */
   .page { flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 0; padding: 8px 24px 28px; }
@@ -402,6 +403,16 @@ function miniFlow(r) {
   return `<div class="mini" data-agents="${esc(r.id)}" title="See all agents on this run">${parts.join('<span class="ln"></span>')}</div>`;
 }
 
+function canResume(r) {
+  const supported = LIVE && ((health && health.features) || []).includes("resume");
+  return supported && r.status === "failed" && !!r.plan && !!r.workspace;
+}
+async function resumeRun(id) {
+  const res = await fetch(`/api/runs/${encodeURIComponent(id)}/resume`, { method: "POST" });
+  if (!res.ok) { alert(await errorText(res, "Could not resume the run.")); return; }
+  load();
+}
+
 function cardHTML(r) {
   const role = ROLE[r.stage] || "Coordinator";
   const working = r.status === "running"
@@ -414,7 +425,7 @@ function cardHTML(r) {
     <span class="chip">▣ ${esc(r.project)}</span>${attempt}${r.kind === "change" ? '<span class="chip">✎ Change</span>' : ""}${r.pushed ? '<span class="chip pushed">↑ pushed</span>' : ""}
     ${r.status === "running" ? miniFlow(r) : ""}
     <div class="foot"><span class="who" style="background:${ROLE_COLOR[role] || "#2b2b33"}">${esc(role[0])}</span><span>${esc(role)}</span><span class="spacer"></span><span>${fmt(r.usage.tokens_in + r.usage.tokens_out)} tok · Updated ${ago(r.updated_at)}</span></div>
-    ${reason}</div>`;
+    ${reason}${canResume(r) ? `<button class="btn resume" data-resume="${esc(r.id)}" title="Continue from this run's workspace instead of starting over">↻ Resume</button>` : ""}</div>`;
 }
 
 function visibleRuns() {
@@ -591,6 +602,8 @@ function pageHelp() {
     <p>The factory looks for the file set on the project, then <code class="k">PROBLEM_STATEMENT.md</code> or <code class="k">PROBLEM.md</code>, then a PDF named like problem, statement, requirements, spec or brief (or the only PDF), then <code class="k">README.md</code>. PDF text is extracted automatically; scanned PDFs are not supported.</p>
     <h2>What happens</h2>
     <p>Planner → test writer → implementer → gates → browser tester (UI projects) → reviewer, on a new <code class="k">factory/run-NNN</code> branch. Project runs push that branch to the repo; <code class="k">main</code> is never touched.</p>
+    <h2>Resume</h2>
+    <p>A failed or interrupted run keeps its workspace. <b>↻ Resume</b> (on its card or in its panel) continues from there instead of starting over: it stops any agent still working in that workspace, checks the work as it stands (it may already pass), and only then asks an agent for more, with a fresh set of attempts. The plan and tests are kept.</p>
     <h2>Board columns</h2>
     <p><b>Todo</b> queued · <b>In Progress</b> planning, testing or building · <b>In Review</b> review and commit · <b>Blocked</b> failed, see the reason on the card · <b>Done</b> shipped.</p>`;
 }
@@ -871,6 +884,7 @@ async function renderDrawer() {
     </dl>
     ${r.project_id && r.status === "done" && r.pushed && changeSupported() ? `<button class="btn" data-change-on="${esc(r.id)}" style="margin-bottom:8px">✎ Add a change request on this</button>` : ""}
     <button class="btn" data-agents="${esc(r.id)}" style="margin-bottom:8px">🤖 View agents</button>
+    ${canResume(r) ? `<button class="btn primary" data-resume="${esc(r.id)}" style="margin:0 0 8px 6px">↻ Resume this run</button><div class="hint" style="margin-bottom:8px">Continues from this run's workspace: stops any agent still working there, checks the work as it stands, and only asks an agent for more if it fails. The plan and tests are kept. ${r.resumes ? `Resumed ${r.resumes} time${r.resumes === 1 ? "" : "s"} before.` : ""}</div>` : ""}
     <h4>Plan</h4>${plan}
     <h4>Gates (last attempt)</h4>${gates}
     <h4>Review</h4>${review}
@@ -949,6 +963,8 @@ async function startProjectRun(id, request, base) {
 }
 
 document.addEventListener("click", async e => {
+  const resumeBtn = e.target.closest("[data-resume]");
+  if (resumeBtn) { e.stopPropagation(); resumeBtn.disabled = true; resumeRun(resumeBtn.dataset.resume); return; }
   const agBtn = e.target.closest("[data-agents]");
   if (agBtn) { e.stopPropagation(); openAgents(agBtn.dataset.agents); return; }
   const agStep = e.target.closest("[data-agent-step]");

@@ -174,17 +174,46 @@ def test_rate_limit_stays_under_30_a_minute(floor, tmp_path):
     assert rep.send({"type": "done"}, force=True) == 202  # done is never dropped
 
 
-def test_heartbeat_timer_runs_outside_the_agent_loop(floor, tmp_path):
+def test_heartbeats_start_with_the_server_not_with_the_first_run(floor, tmp_path):
+    """The screen marks a tile STALLED after 3 minutes of silence; an idle factory is alive."""
     rep = _reporter(floor, log_dir=tmp_path, heartbeat_s=0.05)
     rep.start()
-    time.sleep(0.2)
-    assert "heartbeat" not in floor.types()  # nothing before the first run starts
-    rep.started = True
-    rep.state["status"] = "done"
+    first = floor.wait_for("pipeline")
+    assert first["status"] == "waiting_on_human" and first["stages"] == STAGES
+    assert "waiting for a feature request" in first["now"] and first["agents_active"] == 0
     floor.wait_for("heartbeat")
     rep.stop()
     beats = [m for m in floor.messages if m["type"] == "heartbeat"]
-    assert beats and all(b["status"] == "done" for b in beats)  # never "working" after done
+    assert beats and all(b["status"] == "waiting_on_human" for b in beats)
+    assert "done" not in floor.types()  # idle never claims to be finished
+
+
+def test_a_restart_never_clears_a_finish_time_or_hides_a_failure(floor, tmp_path):
+    rep = _reporter(floor, log_dir=tmp_path, heartbeat_s=60)
+    rep.state["status"] = "done"  # an earlier run shipped
+    rep.start()
+    floor.wait_for("pipeline")
+    rep.stop()
+    assert all(m["status"] == "done" for m in floor.messages)  # not "working", not "waiting"
+
+    blocked = _reporter(floor, log_dir=tmp_path, heartbeat_s=60)
+    blocked.state["status"] = "blocked"
+    floor.messages.clear()
+    blocked.start()
+    floor.wait_for("pipeline")
+    blocked.stop()
+    assert floor.messages[0]["status"] == "blocked"
+
+
+def test_a_run_moves_the_idle_factory_to_working(floor, tmp_path):
+    from factory.store import Run
+    rep = _reporter(floor, log_dir=tmp_path, heartbeat_s=60)
+    rep.start()
+    floor.wait_for("pipeline")
+    rep.run_started(Run(id="RUN-001", request="x", repo="/r", project="p"))
+    rep.stop()
+    assert [m["status"] for m in floor.messages if m["type"] == "pipeline"] == [
+        "waiting_on_human", "working"]
 
 
 @pytest.mark.parametrize("output,expected", [

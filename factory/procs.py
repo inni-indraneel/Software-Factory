@@ -90,3 +90,36 @@ def run(args, *, cwd, timeout: float, env: dict | None = None, shell: bool = Fal
     for t in readers:
         t.join(timeout=5)
     return Result(None if timed_out else proc.returncode, "".join(out), "".join(err), timed_out)
+
+
+def _cwd_of(pid: int) -> str | None:
+    try:
+        out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", str(pid)],
+                             capture_output=True, text=True, check=False, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return next((line[1:] for line in out.splitlines() if line.startswith("n")), None)
+
+
+def stop_agents_in(directory) -> int:
+    """Stop opencode agents still running in `directory`, for example ones orphaned when the
+    factory restarted. Only opencode processes started with `--dir <directory>` (or running
+    in it) are touched. Returns how many process groups were stopped."""
+    target = str(Path(directory).resolve())
+    out = subprocess.run(["ps", "-axo", "pid=,pgid=,command="], capture_output=True, text=True,
+                         check=False).stdout
+    groups: set[int] = set()
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        pid, pgid, command = int(parts[0]), int(parts[1]), parts[2]
+        # `opencode ...`, or an interpreter running it (`node .../opencode ...`, `sh .../opencode`)
+        if pgid == os.getpgrp() or not any(
+                os.path.basename(word) == "opencode" for word in command.split()[:2]):
+            continue
+        if f"--dir {target}" in command or _cwd_of(pid) == target:
+            groups.add(pgid)
+    for pgid in groups:
+        stop_group(pgid)
+    return len(groups)

@@ -93,7 +93,7 @@ class FloorReporter(NullReporter):
         self._sent: deque[float] = deque()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self.started = False  # heartbeats only after the first run starts
+        self.started = False  # set when the heartbeat timer starts, not at the first run
         self.state: dict = {
             "stage": STAGES[0], "status": "working", "now": "",
             "progress": {"done": 0, "total": len(STAGES)}, "agents_active": 0,
@@ -192,6 +192,18 @@ class FloorReporter(NullReporter):
         self._stop.clear()
         self._thread = threading.Thread(target=self._beat, name="floor-heartbeat", daemon=True)
         self._thread.start()
+        # Heartbeats begin now, not at the first run: the screen marks a tile STALLED after
+        # three minutes of silence, and an idle factory is still alive. "waiting_on_human"
+        # is honest (a person has to submit a feature request) and, unlike "working", never
+        # clears a finish time that an earlier `done` set.
+        with self._lock:
+            self.started = True
+            if self.state.get("status") not in ("done", "blocked"):
+                self.state.update(status="waiting_on_human", agents_active=0,
+                                  now="Factory online, waiting for a feature request")
+        event = self.snapshot("pipeline")
+        event["stages"] = list(STAGES)
+        threading.Thread(target=self.send, args=(event,), daemon=True).start()
 
     def stop(self) -> None:
         self._stop.set()
