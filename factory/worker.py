@@ -39,15 +39,15 @@ class Worker:
     def _loop(self) -> None:
         while True:
             run_id = self._queue.get()
-            run = self.store.load(run_id)
-            if run and run.status == "queued":
-                self.pipeline.execute(run)
+            self._process(self.store.load(run_id))
             self._queue.task_done()
+
+    def _process(self, run) -> None:
+        if run and run.status == "queued":
+            self.pipeline.resume(run) if run.resume_pending else self.pipeline.execute(run)
 
     def drain(self) -> None:
         """Process everything queued on the calling thread (used by tests and the CLI)."""
         while not self._queue.empty():
-            run = self.store.load(self._queue.get())
-            if run and run.status == "queued":
-                self.pipeline.execute(run)
+            self._process(self.store.load(self._queue.get()))
             self._queue.task_done()

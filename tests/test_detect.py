@@ -88,3 +88,49 @@ def test_tester_prompt_forbids_application_code_and_implementer_hint_covers_no_c
     assert "cannot find a test command" in without and "backend/" in without
     with_cmd = prompts.implementer("Build it", {"summary": "x"}, "npm test", "", 1)
     assert "Run `npm test` yourself" in with_cmd
+
+
+# -- package managers, and test output that must never be silenced (found on RUN-011) -----------
+
+def test_the_test_run_is_never_silent_but_installs_only_show_errors():
+    from factory.repo import PNPM_TEST, YARN_TEST
+    for command in (NPM_TEST, PNPM_TEST, YARN_TEST):
+        assert "test --silent" not in command and "test -s" not in command
+    assert "npm install --no-audit --no-fund --loglevel=error" in NPM_TEST  # errors still show
+    assert NPM_TEST.endswith("&& npm test")
+    for command in (NPM_TEST, PNPM_TEST, YARN_TEST):  # always install: never skipped by a
+        assert "-d node_modules" not in command  # root node_modules that hides a missing package
+
+
+def test_pnpm_and_yarn_projects_use_their_own_manager(tmp_path):
+    """RUN-011's repo: a pnpm workspace whose root `test` is `pnpm -r test`."""
+    from factory.repo import PNPM_TEST, YARN_TEST
+    pkg(tmp_path, "pnpm -r test")
+    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - apps/*\n")
+    assert detect_test_command(tmp_path) == PNPM_TEST
+
+    other = tmp_path / "other"
+    pkg(other, "vitest run")
+    (other / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+    only = tmp_path / "solo"
+    pkg(only, "jest")
+    (only / "yarn.lock").write_text("# yarn lockfile v1\n")
+    assert detect_test_command(only) == YARN_TEST
+    assert detect_test_command(other) == PNPM_TEST
+
+
+def test_a_monorepo_of_pnpm_packages_combines_with_pnpm(tmp_path):
+    from factory.repo import PNPM_TEST
+    for name in ("api", "web"):
+        pkg(tmp_path / name, "vitest run")
+        (tmp_path / name / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+    assert detect_test_command(tmp_path) == f"(cd api && {PNPM_TEST}) && (cd web && {PNPM_TEST})"
+
+
+@needs_npm
+def test_failing_test_output_reaches_the_implementer_through_a_pnpm_style_script(tmp_path, monkeypatch):
+    """A child that honours npm_config_loglevel=silent (as pnpm does) used to print nothing."""
+    pkg(tmp_path, 'sh -c \'if [ "$npm_config_loglevel" = "silent" ]; then exit 1; fi; echo 2 tests failed; exit 1\'')
+    (tmp_path / "node_modules").mkdir()
+    result = gates.command_gate("tests", detect_test_command(tmp_path), tmp_path, 60)
+    assert not result.passed and "2 tests failed" in result.detail

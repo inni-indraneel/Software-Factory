@@ -68,14 +68,35 @@ def tests_added_gate(changed: list[str]) -> GateResult:
     return GateResult("tests-added", False, True, "No test files were added or changed.")
 
 
+# "password: 'xxxxxxxx'" style assignments. Test fixtures are full of them (`jwtSecret:
+# "test-secret"`, a login password), so this loose rule is skipped in test files and ignores
+# values that are obviously placeholders. Real credential formats and the factory's own keys
+# are still caught everywhere.
+LOOSE_ASSIGNMENT = re.compile(
+    r"(?i)(password|passwd|secret|api_key|apikey|token)\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]")
+PLACEHOLDER = re.compile(
+    r"(?i)test|example|dummy|sample|fake|mock|fixture|changeme|change-me|placeholder|"
+    r"your[-_]|<.+>|xxx|\*\*\*|\$\{|localhost|password123|secret123|^dev[-_]|^local[-_]")
+
+
+def _looks_like_a_real_secret(line: str) -> bool:
+    return any(not PLACEHOLDER.search(m.group(2)) for m in LOOSE_ASSIGNMENT.finditer(line))
+
+
 def secrets_gate(diff_text: str, patterns: list[str]) -> GateResult:
     compiled = [re.compile(p) for p in patterns]
-    hits = []
+    hits: list[str] = []
+    path = ""
     for line in diff_text.splitlines():
-        if not line.startswith("+") or line.startswith("+++"):
+        if line.startswith("+++"):
+            path = line[4:].removeprefix("b/") if line[4:] != "/dev/null" else ""
             continue
-        if any(rx.search(line) for rx in compiled):
-            hits.append(line[:120])
+        if not line.startswith("+"):
+            continue
+        strong = any(rx.search(line) for rx in compiled)
+        loose = (not is_test_path(path)) and _looks_like_a_real_secret(line)
+        if strong or loose:
+            hits.append(f"{path or '?'}: {line[1:].strip()[:110]}")
     if hits:
         return GateResult("no-secrets", False, True, "Possible secrets added:\n" + "\n".join(hits))
     return GateResult("no-secrets", True, True, "No secret patterns in added lines.")

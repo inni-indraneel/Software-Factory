@@ -16,7 +16,7 @@ from .logs import LOG_NAME, read_entries
 from .pipeline import Pipeline
 from .projects import ProjectStore, validate_git_url
 from .settings import RuntimeSettings
-from .store import RunStore
+from .store import Recorder, RunStore
 from .worker import Worker
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
@@ -72,7 +72,7 @@ def create_app(config: Config, runner: AgentRunner | None = None,
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True, "model": settings.current_model(), "model_mode": settings.mode,
-                "floor": reporter.status(), "features": ["change_requests", "model_toggle"]}
+                "floor": reporter.status(), "features": ["change_requests", "model_toggle", "resume"]}
 
     @app.get("/api/settings")
     def get_settings() -> dict:
@@ -96,6 +96,26 @@ def create_app(config: Config, runner: AgentRunner | None = None,
         if not run:
             raise HTTPException(404, f"No run {run_id}")
         return {**run.to_dict(), "events": store.events(run_id)}
+
+    @app.post("/api/runs/{run_id}/resume")
+    def resume_run(run_id: str) -> dict:
+        """Queue a failed or interrupted run to continue from its workspace."""
+        run = store.load(run_id)
+        if not run:
+            raise HTTPException(404, f"No run {run_id}")
+        if run.status != "failed":
+            raise HTTPException(409, f"Only a failed or interrupted run can be resumed "
+                                     f"({run_id} is {run.status}).")
+        if not run.workspace or not (Path(run.workspace) / ".git").exists():
+            raise HTTPException(400, "The run's workspace is gone, so there is nothing to resume.")
+        if not run.plan:
+            raise HTTPException(400, "This run never finished planning. Start a new run instead.")
+        run.status, run.stage, run.resume_pending = "queued", "queued", True
+        store.save(run)
+        Recorder(store, run.id).event("resume_requested", attempt=run.attempt,
+                                      previous_error=run.error)
+        worker.submit(run.id)
+        return run.to_dict()
 
     @app.get("/api/runs/{run_id}/report", response_class=PlainTextResponse)
     def get_report(run_id: str) -> str:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import e2e, prompts, repo
+from . import e2e, procs, prompts, repo
 from . import gates as G
 from .agents import AgentResult, AgentRunner
 from .config import Config
@@ -186,91 +186,63 @@ class Pipeline:
                         prompts.tester(task, run.plan, run.test_command), work)
             self._detect_late(run, rec, work)
 
-            feedback = ""
-            for attempt in range(1, cfg.max_attempts + 1):
-                run.attempt = attempt
-                self._stage(run, rec, "implement")
-                self._agent(run, rec, "implementer",
-                            prompts.implementer(task, run.plan, run.test_command,
-                                                feedback, attempt), work)
-
-                self._stage(run, rec, "gates")
-                self._detect_late(run, Recorder(self.store, run.id), work)
-                results = self._gates(run, work)
-                self._report("tests", next((g.detail for g in results if g.name == "tests"), ""))
-                run.gates = [g.to_dict() for g in results]
-                self.store.save(run)
-                rec.event("gates", attempt=attempt, gates=run.gates)
-                failed = [g for g in results if g.blocking and not g.passed]
-                if failed:
-                    feedback = "\n\n".join(f"[{g.name}] {g.detail}" for g in failed)
-                    rec.event("attempt_failed", attempt=attempt, reason="gates",
-                              failed=[g.name for g in failed])
-                    continue
-
-                e2e_gate = self._e2e(run, rec, work, task)
-                if e2e_gate:
-                    results.append(e2e_gate)
-                    run.gates = [g.to_dict() for g in results]
-                    self.store.save(run)
-                    rec.event("e2e_gate", attempt=attempt, gate=e2e_gate.to_dict())
-                    if e2e_gate.blocking and not e2e_gate.passed:
-                        feedback = f"[e2e] {e2e_gate.detail}"
-                        rec.event("attempt_failed", attempt=attempt, reason="e2e",
-                                  failed=["e2e"])
-                        continue
-
-                self._stage(run, rec, "review")
-                res = self._agent(run, rec, "reviewer",
-                                  prompts.reviewer(task, run.plan, repo.diff(work),
-                                                   standards), work)
-                run.review = prompts.parse_review(res.text)
-                if run.review["verdict"] == "inconclusive":
-                    again = self._followup(run, rec, "reviewer", res, prompts.FINALIZE_REVIEW, work)
-                    if again:
-                        run.review = prompts.parse_review(again.text)
-                self.store.save(run)
-                rec.event("review", attempt=attempt, review=run.review)
-                if run.review["verdict"] == "fail" and attempt < cfg.max_attempts:
-                    feedback = "Reviewer issues:\n" + "\n".join(
-                        f"- {i}" for i in run.review["issues"]
-                    )
-                    rec.event("attempt_failed", attempt=attempt, reason="review")
-                    continue
-
-                # The reviewer may have touched files; the tests must still pass.
-                recheck = G.command_gate("tests", run.test_command, work, cfg.test_timeout_s)
-                self._report("tests", recheck.detail)
-                if not recheck.passed:
-                    feedback = f"[tests after review] {recheck.detail}"
-                    rec.event("attempt_failed", attempt=attempt, reason="tests after review")
-                    continue
-
-                self._stage(run, rec, "commit")
-                run.commit = repo.commit(work, commit_message(run))
-                if project:
-                    self._stage(run, rec, "push")
-                    repo.push_branch(work, run.branch, repo.askpass_script(self.projects.root),
-                                     project.username, project.token)
-                    run.pushed = True
-                    rec.event("pushed", branch=run.branch, url=project.git_url)
-                run.status, run.stage = "done", "done"
-                rec.event("run_done", commit=run.commit, branch=run.branch, pushed=run.pushed)
-                break
-            else:
-                run.status, run.stage = "failed", "failed"
-                run.error = f"Checks still failing after {cfg.max_attempts} attempts."
-                rec.event("run_failed", error=run.error)
+            if not self._attempts(run, rec, work, task, project, standards):
+                self._fail(run, rec, f"Checks still failing after {cfg.max_attempts} attempts.")
         except Exception as exc:  # noqa: BLE001 - any crash ends the run as failed and is recorded
-            run.status, run.stage = "failed", "failed"
-            run.error = f"{type(exc).__name__}: {exc}"
-            rec.event("run_failed", error=run.error)
+            self._fail(run, rec, f"{type(exc).__name__}: {exc}")
         finally:
-            run.finished_at = now_iso()
-            self.store.save(run)
-            write_report(self.store, run)
-            self._report("run_finished", run)
+            self._close(run)
         return run
+
+    def resume(self, run: Run) -> Run:
+        """Continue a failed or interrupted run from its workspace instead of starting over.
+        Agents left running there are stopped, the workspace is checked as it stands (it may
+        already pass), and only then is an agent asked for more work, with a fresh budget of
+        attempts. The plan and tests already written are kept."""
+        rec = Recorder(self.store, run.id)
+        cfg = self.config
+        from_stage, from_attempt = run.failed_at or run.stage, run.attempt
+        run.resume_pending = False
+        run.resumes += 1
+        run.status, run.stage, run.error, run.finished_at = "running", "gates", None, None
+        self.store.save(run)
+        stopped = procs.stop_agents_in(run.workspace) if run.workspace else 0
+        rec.event("resume", from_stage=from_stage, attempt=from_attempt, resumes=run.resumes,
+                  stopped_agents=stopped, model=cfg.model)
+        self._report("run_started", run)
+        try:
+            work = Path(run.workspace)
+            if not (work / ".git").exists():
+                raise repo.RepoError("The run's workspace is gone, so there is nothing to resume.")
+            project = self._project(run)
+            task = self._task(run, work, project)
+            # The command saved with the run may predate a fix to detection: look again.
+            fresh = ((project.test_command if project else cfg.test_command)
+                     or repo.detect_test_command(work))
+            if fresh and fresh != run.test_command:
+                run.test_command = fresh
+                self.store.save(run)
+                rec.event("test_command", command=fresh, detected="resume")
+            self._detect_late(run, rec, work)
+            have_work = from_attempt >= 1  # an implementer has already been through this workspace
+            if not have_work:  # it stopped before the tests were done: finish writing them first
+                self._stage(run, rec, "write_tests")
+                self._agent(run, rec, "tester", prompts.tester(task, run.plan, run.test_command),
+                            work)
+                self._detect_late(run, rec, work)
+            first = max(from_attempt, 1)
+            last = first + cfg.max_attempts - (0 if have_work else 1)
+            if not self._attempts(run, rec, work, task, project, cfg.standards(),
+                                  first_attempt=first, last_attempt=last,
+                                  skip_first_implement=have_work):
+                self._fail(run, rec, f"Checks still failing after {cfg.max_attempts} more "
+                                     "attempts since the resume.")
+        except Exception as exc:  # noqa: BLE001 - recorded, never silent
+            self._fail(run, rec, f"{type(exc).__name__}: {exc}")
+        finally:
+            self._close(run)
+        return run
+
 
 
     def _e2e(self, run: Run, rec: Recorder, work: Path, task: str) -> G.GateResult | None:
@@ -308,6 +280,101 @@ class Pipeline:
                            "app is wrong, fix the app; if a test itself is wrong, fix the test."
                            "\n" + gate.detail)
         return gate
+
+    def _attempts(self, run: Run, rec: Recorder, work: Path, task: str, project, standards: str,
+                  *, first_attempt: int = 1, last_attempt: int | None = None,
+                  skip_first_implement: bool = False, feedback: str = "") -> bool:
+        """The implement -> gates -> browser tests -> review -> commit loop. Returns True if the
+        run shipped, False if every attempt failed. A resumed run starts it by checking the
+        workspace as it stands (skip_first_implement) before asking an agent for more work."""
+        cfg = self.config
+        last_attempt = cfg.max_attempts if last_attempt is None else last_attempt
+        for attempt in range(first_attempt, last_attempt + 1):
+            run.attempt = attempt
+            if not (skip_first_implement and attempt == first_attempt):
+                self._stage(run, rec, "implement")
+                self._agent(run, rec, "implementer",
+                            prompts.implementer(task, run.plan, run.test_command,
+                                                feedback, attempt), work)
+
+            self._stage(run, rec, "gates")
+            self._detect_late(run, Recorder(self.store, run.id), work)
+            results = self._gates(run, work)
+            self._report("tests", next((g.detail for g in results if g.name == "tests"), ""))
+            run.gates = [g.to_dict() for g in results]
+            self.store.save(run)
+            rec.event("gates", attempt=attempt, gates=run.gates)
+            failed = [g for g in results if g.blocking and not g.passed]
+            if failed:
+                feedback = "\n\n".join(f"[{g.name}] {g.detail}" for g in failed)
+                rec.event("attempt_failed", attempt=attempt, reason="gates",
+                          failed=[g.name for g in failed])
+                continue
+
+            e2e_gate = self._e2e(run, rec, work, task)
+            if e2e_gate:
+                results.append(e2e_gate)
+                run.gates = [g.to_dict() for g in results]
+                self.store.save(run)
+                rec.event("e2e_gate", attempt=attempt, gate=e2e_gate.to_dict())
+                if e2e_gate.blocking and not e2e_gate.passed:
+                    feedback = f"[e2e] {e2e_gate.detail}"
+                    rec.event("attempt_failed", attempt=attempt, reason="e2e",
+                              failed=["e2e"])
+                    continue
+
+            self._stage(run, rec, "review")
+            res = self._agent(run, rec, "reviewer",
+                              prompts.reviewer(task, run.plan, repo.diff(work),
+                                               standards), work)
+            run.review = prompts.parse_review(res.text)
+            if run.review["verdict"] == "inconclusive":
+                again = self._followup(run, rec, "reviewer", res, prompts.FINALIZE_REVIEW, work)
+                if again:
+                    run.review = prompts.parse_review(again.text)
+            self.store.save(run)
+            rec.event("review", attempt=attempt, review=run.review)
+            if run.review["verdict"] == "fail" and attempt < last_attempt:
+                feedback = "Reviewer issues:\n" + "\n".join(
+                    f"- {i}" for i in run.review["issues"]
+                )
+                rec.event("attempt_failed", attempt=attempt, reason="review")
+                continue
+
+            # The reviewer may have touched files; the tests must still pass.
+            recheck = G.command_gate("tests", run.test_command, work, cfg.test_timeout_s)
+            self._report("tests", recheck.detail)
+            if not recheck.passed:
+                feedback = f"[tests after review] {recheck.detail}"
+                rec.event("attempt_failed", attempt=attempt, reason="tests after review")
+                continue
+
+            self._stage(run, rec, "commit")
+            run.commit = repo.commit(work, commit_message(run))
+            if project:
+                self._stage(run, rec, "push")
+                repo.push_branch(work, run.branch, repo.askpass_script(self.projects.root),
+                                 project.username, project.token)
+                run.pushed = True
+                rec.event("pushed", branch=run.branch, url=project.git_url)
+            run.status, run.stage = "done", "done"
+            rec.event("run_done", commit=run.commit, branch=run.branch, pushed=run.pushed)
+            return True
+        return False
+
+    def _fail(self, run: Run, rec: Recorder, error: str) -> None:
+        if run.stage not in ("failed", "done"):
+            run.failed_at = run.stage
+        run.status, run.stage = "failed", "failed"
+        run.error = error
+        rec.event("run_failed", error=error)
+
+    def _close(self, run: Run) -> Run:
+        run.finished_at = now_iso()
+        self.store.save(run)
+        write_report(self.store, run)
+        self._report("run_finished", run)
+        return run
 
     def _resolve_base(self, run: Run, rec: Recorder) -> str | None:
         """Where a project run starts: None means the repo's default branch."""

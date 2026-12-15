@@ -18,8 +18,9 @@ DEFAULT_SECRET_PATTERNS = [
     r"xox[baprs]-[A-Za-z0-9-]{10,}",
     r"\bllm_[0-9a-f]{32,}",  # event LLM token
     r"\bft_[0-9a-f]{32,}",  # Factory Floor team token
-    r"(?i)(password|passwd|secret|api_key|apikey|token)\s*[:=]\s*['\"][^'\"\s]{8,}['\"]",
 ]
+# These match real credential formats, so they apply to every added line in every file. The
+# looser "password = '...'" rule lives in gates.py: it needs to know which file it is reading.
 
 
 @dataclass

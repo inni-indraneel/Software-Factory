@@ -132,3 +132,20 @@ def test_bad_repo_fails_cleanly(config, tmp_path):
     run = Pipeline(store, config, FakeRunner()).execute(run)
     assert run.status == "failed"
     assert "Not a git repository" in run.error
+
+
+def test_test_fixtures_with_fake_secrets_do_not_fail_a_run(config, target_repo):
+    """RUN-011 lost an attempt to `jwtSecret: "test-secret"` in the agent's own test files."""
+    def implement_with_fixture(workdir, prompt, n):
+        implement_ok(workdir, prompt, n)
+        (workdir / "tests" / "test_auth_fixture.py").write_text(
+            'JWT_SECRET = "test-secret-for-fixtures"\nPASSWORD = "correct-horse-battery"\n\n\n'
+            "def test_fixture_values():\n    assert JWT_SECRET and PASSWORD\n")
+        return "ok"
+
+    runner = FakeRunner(planner=plan_ok, tester=write_tests, implementer=implement_with_fixture,
+                        reviewer=review_pass)
+    _, run = _run(config, target_repo, runner)
+    assert run.status == "done", run.error
+    assert run.attempt == 1  # no wasted attempt
+    assert next(g for g in run.gates if g["name"] == "no-secrets")["passed"]
